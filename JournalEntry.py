@@ -63,7 +63,7 @@ class JournalEntry:
 
         The file is named with the current date and time.
         """
-        filename = f"{GLOBAL_SOURCE_DIR}/entry_{self._date[0:10]}_{self._date[11:13]}-{self._date[14:16]}.txt"
+        filename = f"{SOURCE_DIR}/entry_{self._date[0:10]}_{self._date[11:13]}-{self._date[14:16]}.txt"
         with open(filename, "w") as file:
             file.write(str(self))
 

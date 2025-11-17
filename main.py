@@ -6,14 +6,12 @@ from constants import *
 
 from ctypes import windll, byref, sizeof, c_int
 
-
-
 past_entries_labels = []
 
 root = tk.Tk()
 root.title("Journal App")
 root.geometry("1920x1080")
-root.config(bg=GLOBAL_BG_COLOR)
+root.config(bg=BACKGROUND_COLOR)
 root.attributes('-fullscreen', True)
 
 root.update()
@@ -26,7 +24,7 @@ def open_new_entry():
     entry= tk.Tk()
     entry.title("New Entry")
     entry.geometry("1000x700")
-    entry.config(bg=GLOBAL_BG_COLOR)
+    entry.config(bg=BACKGROUND_COLOR)
 
     
     entry.update()
@@ -36,10 +34,10 @@ def open_new_entry():
     journal_entry = JournalEntry()
 
     # Create a label for the journal entry
-    journal_entry_header = tk.Label(entry, text=journal_entry.get_date()+"\n"+journal_entry.get_location(), font=GLOBAL_FONT, bg=GLOBAL_BG_COLOR, fg=GLOBAL_FG_COLOR)
+    journal_entry_header = tk.Label(entry, text=journal_entry.get_date()+"\n"+journal_entry.get_location(), font=FONT, bg=BACKGROUND_COLOR, fg=FOREGROUD_COLOR)
     journal_entry_header.pack(pady=10)
     # Create a text widget for the journal entry
-    journal_entry_box = tk.Text(entry, wrap=tk.WORD, bg=GLOBAL_BG_COLOR, fg=GLOBAL_FG_COLOR, font=GLOBAL_FONT, padx=20, pady=20, border=0)
+    journal_entry_box = tk.Text(entry, wrap=tk.WORD, bg=BACKGROUND_COLOR, fg=FOREGROUD_COLOR, font=FONT, padx=20, pady=20, border=0)
     journal_entry_box.pack(expand=True, fill=tk.BOTH)
 
 
@@ -53,12 +51,12 @@ def open_new_entry():
     entry.mainloop()
 
 
-new_entry_button = tk.Button(root, text="New Entry", command=open_new_entry, bg=GLOBAL_BG_COLOR, fg=GLOBAL_FG_COLOR, font=GLOBAL_FONT)
+new_entry_button = tk.Button(root, text="New Entry", command=open_new_entry, bg=BACKGROUND_COLOR, fg=FOREGROUD_COLOR, font=FONT)
 new_entry_button.pack(pady=10)
 
 
 # Create a canvas to hold the past_entries_frame
-canvas = tk.Canvas(root, bg=GLOBAL_BG_COLOR, highlightthickness=0)
+canvas = tk.Canvas(root, bg=BACKGROUND_COLOR, highlightthickness=0)
 canvas.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
 
 # Add a scrollbar and link it to the canvas
@@ -67,7 +65,7 @@ scroll_bar.pack(side=tk.RIGHT, fill=tk.Y)
 canvas.configure(yscrollcommand=scroll_bar.set)
 
 # Create a frame inside the canvas for the past entries
-past_entries_frame = tk.Frame(canvas, bg=GLOBAL_BG_COLOR, width=1920)
+past_entries_frame = tk.Frame(canvas, bg=BACKGROUND_COLOR, width=1920)
 past_entries_frame.pack(anchor="center")
 # Add the frame to the canvas
 canvas.create_window((canvas.winfo_width()//2, 0), window=past_entries_frame, anchor="n")
@@ -83,10 +81,9 @@ canvas.bind("<Configure>", center_frame)
 def load_past_entries():
     for e in past_entries_labels:
         e.destroy()
-    # past_entries_labels = []
-    for filename in os.listdir(source_directory):
-        with open(f"{source_directory}/{filename}", 'r') as file:
-            past_entries_labels.insert(0, tk.Message(past_entries_frame, text="___________________________________________________\n"+file.read(), font=GLOBAL_FONT, justify="left", width=750, bg=GLOBAL_BG_COLOR, fg=GLOBAL_FG_COLOR))
+    for filename in os.listdir(SOURCE_DIR):
+        with open(f"{SOURCE_DIR}/{filename}", 'r') as file:
+            past_entries_labels.insert(0, tk.Message(past_entries_frame, text="___________________________________________________\n"+file.read(), font=FONT, justify="left", width=750, bg=BACKGROUND_COLOR, fg=FOREGROUD_COLOR))
     for e in past_entries_labels:
         e.pack(anchor="center", padx=20, pady=50)
 
