@@ -2,14 +2,23 @@ from geopy.geocoders import Nominatim
 from constants import *
 import geocoder
 import datetime
+import json
+from encryption import *
 
 class JournalEntry:
     _entry_number = 0
 
-    def __init__(self):
+    def __init__(self, password, filename = None):
         self._entry = ""
         self._location = self._set_address()
         self._date = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        self._password = password
+        if filename:
+            with open(f"{SOURCE_DIR}/{filename}", "r") as file:
+                saved_data = json.load(file)
+                decrypted_entry = read_encrypted_entry(self._password, saved_data)
+                if decrypted_entry is not None:
+                    self._entry = decrypted_entry
         JournalEntry._entry_number += 1
 
 
@@ -63,10 +72,10 @@ class JournalEntry:
 
         The file is named with the current date and time.
         """
-        filename = f"{SOURCE_DIR}/entry_{self._date[0:10]}_{self._date[11:13]}-{self._date[14:16]}.txt"
+        filename = f"{SOURCE_DIR}/entry_{self._date[0:10]}_{self._date[11:13]}-{self._date[14:16]}.json"
         with open(filename, "w") as file:
-            file.write(str(self))
-
+            encrypted_data = encrypt_text(self._password, str(self))
+            json.dump(encrypted_data, file)
 
 
     # Dunder methods
@@ -76,7 +85,6 @@ class JournalEntry:
         """
 
         return f"Date: {self._date}\nLocation: {self._location}\n\n{self._entry}"
-
 
 
     # Private methods
@@ -98,6 +106,6 @@ class JournalEntry:
             # Get location details
             geolocator = Nominatim(user_agent="journal_app")
             location = geolocator.reverse((latitude, longitude))
-            return location.address
+            return location.address # type: ignore
         except:
             return "Unknown - no internet connection"

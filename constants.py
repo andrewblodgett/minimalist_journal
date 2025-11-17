@@ -1,3 +1,6 @@
+from ctypes import windll, byref, sizeof, c_int
+
+
 TEST_DIR_NAME = "test_entries"
 REAL_DIR_NAME = "saved_entries"
 
