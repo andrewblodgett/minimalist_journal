@@ -46,8 +46,13 @@ def read_encrypted_entry(password: str, saved_data) -> str | None:
         print("Error: File not found.")
         return None
     except InvalidToken:
-        print("Decryption failed! Wrong password or corrupted data.")
-        return None
+        raise Exception("Decryption failed! Wrong password or corrupted data.")
     except Exception as e:
         print(f"An error occurred: {e}")
         return None
+    
+# import os
+# entries = os.listdir("unencrypted")
+# for entryname in entries:
+#     with open(entryname, "r") as entry:
+#         encrypt_text("",entry.read())
