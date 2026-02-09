@@ -10,15 +10,33 @@ class JournalEntry:
 
     def __init__(self, password, filename = None):
         self._entry = ""
-        self._location = self._set_address()
-        self._date = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
         self._password = password
+        
         if filename:
+            # Loading an existing entry
+            self._date = "" # Will be parsed from file
+            self._location = "" # Will be parsed from file
             with open(f"{SOURCE_DIR}/{filename}", "r") as file:
                 saved_data = json.load(file)
-                decrypted_entry = read_encrypted_entry(self._password, saved_data)
-                if decrypted_entry is not None:
-                    self._entry = decrypted_entry
+                decrypted_content = read_encrypted_entry(self._password, saved_data)
+                if decrypted_content:
+                    # Parse Date, Location and Entry
+                    try:
+                        lines = decrypted_content.split("\n", 2)
+                        if len(lines) >= 3 and lines[0].startswith("Date: ") and lines[1].startswith("Location: "):
+                            self._date = lines[0].replace("Date: ", "")
+                            self._location = lines[1].replace("Location: ", "")
+                            # The third part starts with one of the newlines from the \n\n separator
+                            self._entry = lines[2][1:] if lines[2].startswith("\n") else lines[2]
+                        else:
+                            self._entry = decrypted_content
+                    except Exception:
+                        self._entry = decrypted_content
+        else:
+            # New entry
+            self._date = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+            self._location = self._set_address()
+        
         JournalEntry._entry_number += 1
 
 

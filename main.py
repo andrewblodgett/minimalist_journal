@@ -108,30 +108,36 @@ def main(page: ft.Page):
             entries_list.controls.clear()
             if not os.path.exists(SOURCE_DIR): os.makedirs(SOURCE_DIR)
             files = sorted([f for f in os.listdir(SOURCE_DIR) if f.endswith(".json")], reverse=True)
-            for filename in files:
+            
+            if not files:
+                entries_list.controls.append(ft.Container(content=ft.Text("Empty space.", color=ft.Colors.GREY_800, italic=True), alignment=ft.Alignment(0, 0), padding=100))
+                page.update()
+                return
+
+            for i, filename in enumerate(files):
                 try:
                     je = JournalEntry(state["password"], filename=filename)
-                    raw_content = je.get_entry()
-                    display_content = raw_content
-                    if "Date: " in raw_content and "\n\n" in raw_content:
-                        display_content = raw_content.split("\n\n", 1)[1]
+                    display_content = je.get_entry()
                     
                     entries_list.controls.append(
                         ft.Container(
                             content=ft.Column([
                                 ft.Text(filename.replace("entry_", "").replace(".json", "").replace("_", " "), 
                                         size=12, color=ft.Colors.GREY_700),
-                                ft.Text(display_content, size=16, color=FOREGROUD_COLOR),
+                                ft.Text(display_content, size=16, color=FOREGROUD_COLOR, max_lines=3, overflow=ft.TextOverflow.ELLIPSIS),
                             ]),
                             padding=ft.Padding.symmetric(vertical=10),
                             on_click=lambda _, fn=filename: show_editor_view(fn),
                             border_radius=10,
-                            ink=True, # Add a subtle hover/click effect
+                            ink=True,
                         )
                     )
-                except: continue
-            if not entries_list.controls:
-                entries_list.controls.append(ft.Container(content=ft.Text("Empty space.", color=ft.Colors.GREY_800, italic=True), alignment=ft.Alignment(0, 0), padding=100))
+                    # Update UI every 5 entries to show progress
+                    if (i + 1) % 5 == 0:
+                        page.update()
+                except Exception as e:
+                    print(f"Error loading {filename}: {e}")
+                    continue
             page.update()
 
         main_col = ft.Column([
@@ -155,10 +161,7 @@ def main(page: ft.Page):
         # If editing, use the existing content
         initial_text = ""
         if filename:
-            raw_content = je.get_entry()
-            initial_text = raw_content
-            if "Date: " in raw_content and "\n\n" in raw_content:
-                initial_text = raw_content.split("\n\n", 1)[1]
+            initial_text = je.get_entry()
 
         content_input = ft.TextField(
             value=initial_text,
