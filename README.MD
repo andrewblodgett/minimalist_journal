@@ -1,0 +1,3 @@
+# Minimalist Journal
+I wasn't happy with the other personal journaling offers out there, I wanted something that maximized focus and privacy. There are some great options out there but I wanted simplicity and my own aesthetic.
+There aren't intended to be a lot of distracting features. Journal entries are stored as encrpyted strings in json files. Specify the directory you want to store them in with SOURCE_DIR in *constants.py*

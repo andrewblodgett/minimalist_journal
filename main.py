@@ -26,7 +26,7 @@ def main(page: ft.Page):
     def notify(message):
         snack = ft.SnackBar(
             content=ft.Text(message, color=BACKGROUND_COLOR, font_family="DM Mono", weight=ft.FontWeight.BOLD),
-            bgcolor=FOREGROUD_COLOR,
+            bgcolor=FOREGROUND_COLOR,
             duration=2000,
         )
         page.overlay.append(snack)
@@ -44,9 +44,9 @@ def main(page: ft.Page):
             text_align=ft.TextAlign.CENTER,
             width=300,
             border_color=ft.Colors.GREY_900,
-            focused_border_color=FOREGROUD_COLOR,
-            color=FOREGROUD_COLOR,
-            cursor_color=FOREGROUD_COLOR,
+            focused_border_color=FOREGROUND_COLOR,
+            color=FOREGROUND_COLOR,
+            cursor_color=FOREGROUND_COLOR,
             text_style=ft.TextStyle(font_family="DM Mono"),
             on_submit=lambda e: verify_password(password_input.value),
             autofocus=True,
@@ -83,7 +83,7 @@ def main(page: ft.Page):
                     ft.TextButton(
                         "Enter",
                         on_click=lambda e: verify_password(password_input.value),
-                        style=ft.ButtonStyle(color=FOREGROUD_COLOR)
+                        style=ft.ButtonStyle(color=FOREGROUND_COLOR)
                     )
                 ],
                 alignment=ft.MainAxisAlignment.CENTER,
@@ -124,7 +124,7 @@ def main(page: ft.Page):
                             content=ft.Column([
                                 ft.Text(filename.replace("entry_", "").replace(".json", "").replace("_", " "), 
                                         size=12, color=ft.Colors.GREY_700),
-                                ft.Text(display_content, size=16, color=FOREGROUD_COLOR, max_lines=3, overflow=ft.TextOverflow.ELLIPSIS),
+                                ft.Text(display_content, size=16, color=FOREGROUND_COLOR, max_lines=3, overflow=ft.TextOverflow.ELLIPSIS),
                             ]),
                             padding=ft.Padding.symmetric(vertical=10),
                             on_click=lambda _, fn=filename: show_editor_view(fn),
@@ -143,7 +143,7 @@ def main(page: ft.Page):
         main_col = ft.Column([
             ft.Row([
                 ft.Text("Journal", size=24, weight=ft.FontWeight.W_300),
-                ft.IconButton(ft.Icons.ADD, on_click=lambda _: show_editor_view(), icon_color=FOREGROUD_COLOR, opacity=0.5),
+                ft.IconButton(ft.Icons.ADD, on_click=lambda _: show_editor_view(), icon_color=FOREGROUND_COLOR, opacity=0.5),
             ], alignment=ft.MainAxisAlignment.SPACE_BETWEEN),
             ft.Container(height=40),
             entries_list
@@ -166,7 +166,7 @@ def main(page: ft.Page):
         content_input = ft.TextField(
             value=initial_text,
             multiline=True, expand=True, border=ft.InputBorder.NONE,
-            cursor_color=FOREGROUD_COLOR, text_style=ft.TextStyle(size=18),
+            cursor_color=FOREGROUND_COLOR, text_style=ft.TextStyle(size=18),
             hint_text="Start typing...", content_padding=ft.Padding.all(20),
             autofocus=True,
         )
@@ -182,7 +182,7 @@ def main(page: ft.Page):
         editor_col = ft.Column([
             ft.Row([
                 ft.IconButton(ft.Icons.ARROW_BACK, on_click=lambda _: show_entries_view(), icon_color=ft.Colors.GREY_700),
-                ft.TextButton("Save", on_click=save_and_exit, style=ft.ButtonStyle(color=FOREGROUD_COLOR))
+                ft.TextButton("Save", on_click=save_and_exit, style=ft.ButtonStyle(color=FOREGROUND_COLOR))
             ], alignment=ft.MainAxisAlignment.SPACE_BETWEEN),
             ft.Container(
                 content=ft.Column([

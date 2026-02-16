@@ -8,7 +8,7 @@ SOURCE_DIR = TEST_DIR_NAME
 
 FONT = ("DM Mono", 16)
 
-FOREGROUD_COLOR = "#FFFFFF"
+FOREGROUND_COLOR = "#FFFFFF"
 BACKGROUND_COLOR = "#000000"#"#303030"
 
 # This attribute is for windows 11
