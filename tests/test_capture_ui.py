@@ -6,7 +6,7 @@ import pytest
 from journal.capture import CaptureStore, Pairing
 from journal.fonts import bundled_fonts
 from journal.settings import Settings
-from journal.ui.capture_app import CaptureView, PairView
+from journal.ui.capture_app import CaptureView, PairView, status_line
 from journal.ui.style import build_tokens
 from journal.vault import Vault
 
@@ -29,6 +29,7 @@ class StandInCaptureApp:
         self.store = store
         self.tokens = build_tokens(Settings(), bundled_fonts())
         self.prompts = ["What did you notice today?"]
+        self.notice = ""
 
     def status(self) -> str:
         return f"{len(self.store.waiting())} waiting"
@@ -77,3 +78,14 @@ def test_an_emptied_page_throws_its_draft_away(app):
     view.done()
     assert app.store.waiting() == []
     assert list(app.store.draft_dir.glob("*.json")) == []
+
+
+def test_status_line_explains_why_entries_are_waiting():
+    assert status_line(0, False, "", "", "") == "nothing waiting to send"
+    assert status_line(0, False, "", "paired", "all sent 9:14 pm") == "paired"
+    assert status_line(0, False, "", "", "all sent 9:14 pm") == "all sent 9:14 pm"
+    assert status_line(2, False, "offline", "", "") == "2 entries waiting to send (offline)"
+    assert status_line(1, False, "GitHub refused the token", "", "") == (
+        "1 entry waiting to send (GitHub refused the token)"
+    )
+    assert status_line(1, True, "offline", "", "") == "sending"

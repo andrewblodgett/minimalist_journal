@@ -37,6 +37,17 @@ SEND_EVERY_S = 5 * 60
 FRESH_PAGE_AFTER_S = 60 * 60
 
 
+def status_line(waiting: int, sending: bool, problem: str, notice: str, last_sent: str) -> str:
+    """The quiet line under the page: what is waiting, and why, if it cannot be sent."""
+    if sending:
+        return "sending"
+    if waiting:
+        noun = "entry" if waiting == 1 else "entries"
+        text = f"{waiting} {noun} waiting to send"
+        return f"{text} ({problem})" if problem else text
+    return problem or notice or last_sent or "nothing waiting to send"
+
+
 class CaptureApp:
     def __init__(self, page: ft.Page, store: CaptureStore, fonts: list[Font]):
         self.page = page
@@ -44,7 +55,9 @@ class CaptureApp:
         self.fonts = fonts
         self.view: View | None = None
         self.sending = False
-        self.last_outcome = ""  # "all sent 9:14 pm", "offline", or what went wrong
+        self.last_sent = ""  # "all sent 9:14 pm"
+        self.problem = ""  # "offline", or why the last send failed
+        self.notice = ""  # shown until the next entry is finished, e.g. after pairing
         self.appearance_changed = False  # applied once the page is blank again
         self.load_appearance()
 
@@ -82,7 +95,7 @@ class CaptureApp:
         self.page.update()
 
     def paired(self) -> None:
-        self.last_outcome = (
+        self.notice = (
             f"Paired with journal {self.store.pairing().fingerprint}. Delete the pairing "
             "file from Downloads now: it holds the token."
         )
@@ -93,14 +106,9 @@ class CaptureApp:
     # --- sending ---
 
     def status(self) -> str:
-        waiting = len(self.store.waiting())
-        if self.sending:
-            return "sending"
-        if waiting == 0:
-            return self.last_outcome or "nothing waiting to send"
-        noun = "entry" if waiting == 1 else "entries"
-        reason = f" ({self.last_outcome})" if self.last_outcome == "offline" else ""
-        return f"{waiting} {noun} waiting to send{reason}"
+        return status_line(
+            len(self.store.waiting()), self.sending, self.problem, self.notice, self.last_sent
+        )
 
     async def send_now(self) -> None:
         if self.sending or not self.store.is_paired():
@@ -111,11 +119,12 @@ class CaptureApp:
             remote = paired_remote(self.store.pairing())
             report = await asyncio.to_thread(send_outbox, self.store, remote)
         except Offline:
-            self.last_outcome = "offline"
+            self.problem = "offline"
         except SyncError as error:
-            self.last_outcome = str(error)
+            self.problem = str(error)
         else:
-            self.last_outcome = f"all sent {clock_time(now_local())}"
+            self.problem = ""
+            self.last_sent = f"all sent {clock_time(now_local())}"
             if report.downloaded:
                 self.appearance_changed = True
         finally:
@@ -241,6 +250,7 @@ class CaptureView(View):
         self.save()
         if self.entry is not None:
             self.app.store.finish(self.entry.id)
+            self.app.notice = ""
             self.app.page.run_task(self.app.send_now)
         self.entry = None
         self.field.value = ""
