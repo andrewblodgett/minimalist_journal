@@ -18,6 +18,7 @@ from journal.fonts import Font, detail_font_choices, text_font_choices
 from journal.settings import RANGES
 from journal.themes import THEMES
 from journal.ui.style import Tokens, detail_text, label, space
+from journal.ui.view import View
 
 MINUS_SIGN = "\u2212"  # the typographic minus, the same width as the plus sign
 STEPS = {"text_size": 1, "line_height": 0.05, "column_width": 5}
@@ -28,9 +29,9 @@ PREVIEW_TEXT = (
 )
 
 
-class SettingsView:
+class SettingsView(View):
     def __init__(self, app, back):
-        self.app = app
+        super().__init__(app)
         self.back = back
 
     def build(self) -> ft.Control:
@@ -153,9 +154,6 @@ class SettingsView:
             self.close()
             return True
         return False
-
-    def leave(self) -> None:
-        pass
 
 
 def section(tokens: Tokens, title: str) -> ft.Control:

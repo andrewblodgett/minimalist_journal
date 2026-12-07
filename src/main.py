@@ -8,4 +8,5 @@ from journal.config import load_config
 from journal.ui.app import run
 
 if __name__ == "__main__":
-    run(load_config().vault_root)
+    config = load_config()
+    run(config.vault_root, config)

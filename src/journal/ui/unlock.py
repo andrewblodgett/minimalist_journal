@@ -14,6 +14,7 @@ import flet as ft
 from journal import keychain
 from journal.crypto import WrongPassphrase
 from journal.ui.style import Tokens, detail_text, label, space
+from journal.ui.view import View
 from journal.vault import Vault
 
 MIN_PASSPHRASE_LENGTH = 8
@@ -72,9 +73,9 @@ def centered(tokens: Tokens, *controls: ft.Control) -> ft.Control:
     )
 
 
-class UnlockView:
+class UnlockView(View):
     def __init__(self, app, then: Callable[[], None]):
-        self.app = app
+        super().__init__(app)
         self.then = then
         self.busy = False
 
@@ -120,15 +121,12 @@ class UnlockView:
             return True
         return False
 
-    def leave(self) -> None:
-        pass
 
-
-class CreateView:
+class CreateView(View):
     """First run: there is no journal yet, so choose its passphrase."""
 
     def __init__(self, app):
-        self.app = app
+        super().__init__(app)
         self.busy = False
 
     def build(self) -> ft.Control:
@@ -176,8 +174,14 @@ class CreateView:
             return
         self.app.page.update()
 
-    def on_key(self, event: ft.KeyboardEvent) -> bool:
-        return False
 
-    def leave(self) -> None:
-        pass
+class MessageView(View):
+    """A single quiet line while something happens, such as the first sync."""
+
+    def __init__(self, app, message: str):
+        super().__init__(app)
+        self.message = message
+
+    def build(self) -> ft.Control:
+        tokens: Tokens = self.app.tokens
+        return centered(tokens, detail_text(tokens, self.message))

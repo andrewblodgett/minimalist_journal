@@ -1,4 +1,5 @@
-"""The app controller: owns the journal state, shows one view at a time, and routes keys.
+"""The app controller: owns the journal state, shows one view at a time, routes keys,
+and syncs in the background.
 
 There is exactly one keyboard handler, on the page. It handles the global shortcuts and
 passes everything else to whichever view is showing, so a view that is gone can never
@@ -8,43 +9,37 @@ react to a key (the first version's editor kept its handler after you left it).
 from __future__ import annotations
 
 import asyncio
+import contextlib
 from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
-from typing import Protocol
 
 import flet as ft
 
 from journal import keychain
-from journal.config import cache_dir, user_fonts_dir
+from journal.config import Config, cache_dir, user_fonts_dir
 from journal.crypto import WrongPassphrase
-from journal.entry import Entry
+from journal.dates import clock_time
+from journal.entry import Entry, now_local
 from journal.fonts import Font, available_fonts, flet_font_map, prepare_assets
 from journal.prompts import load_prompts
-from journal.settings import load_settings, save_settings
-from journal.ui.style import Tokens, build_tokens, flet_theme
-from journal.vault import UnlockedVault, Vault
+from journal.settings import SETTINGS_FILE, load_settings, save_settings
+from journal.sync import Offline, SyncError, configured_remote, sync_vault
+from journal.ui.style import build_tokens, flet_theme
+from journal.ui.view import View
+from journal.vault import HEADER_FILE, UnlockedVault, Vault
 
 APP_TITLE = "Journal"
-
-
-class View(Protocol):
-    def build(self) -> ft.Control: ...
-
-    def on_key(self, event: ft.KeyboardEvent) -> bool:
-        """Handle a key the app did not; return True if it was used."""
-        ...
-
-    def leave(self) -> None:
-        """Called before another view replaces this one (the editor saves here)."""
-        ...
+SYNC_EVERY_S = 15 * 60
+SYNC_ON_CLOSE_LIMIT_S = 8
 
 
 class JournalApp:
-    def __init__(self, page: ft.Page, root: Path, fonts: list[Font]):
+    def __init__(self, page: ft.Page, root: Path, fonts: list[Font], config: Config):
         self.page = page
         self.root = root
         self.fonts = fonts
+        self.config = config
         self.vault: Vault | None = Vault.open(root) if Vault.exists(root) else None
         self.unlocked: UnlockedVault | None = None
         self.entries: list[Entry] = []  # newest first; filled once unlocked
@@ -53,6 +48,13 @@ class JournalApp:
         self.tokens = build_tokens(self.settings, fonts)
         self.prompts = load_prompts(root)
         self.view: View | None = None
+        self.sync_status = ""  # shown quietly in the entry list
+        self.syncing = False
+        self.unsynced_changes = False
+
+    @property
+    def sync_enabled(self) -> bool:
+        return bool(self.config.sync_repo)
 
     # --- starting ---
 
@@ -70,12 +72,18 @@ class JournalApp:
         self.apply_tokens()
 
         from journal.ui.editor import EditorView
-        from journal.ui.unlock import CreateView
+        from journal.ui.unlock import CreateView, MessageView
 
-        if self.vault is None:
-            self.show(CreateView(self))
-        else:
+        if self.vault is not None:
             self.show(EditorView(self))
+        elif self.sync_enabled:
+            # A new computer: fetch the journal instead of offering to start a new one.
+            self.show(MessageView(self, "Fetching your journal from GitHub"))
+        else:
+            self.show(CreateView(self))
+        if self.sync_enabled:
+            self.page.run_task(self.sync_now)
+            self.page.run_task(self.sync_periodically)
 
     def apply_tokens(self) -> None:
         self.page.theme = flet_theme(self.tokens)
@@ -100,12 +108,13 @@ class JournalApp:
         from journal.ui.entry_list import EntryListView
 
         self.when_unlocked(lambda: self.show(EntryListView(self)))
+        if self.unsynced_changes:
+            self.page.run_task(self.sync_now)
 
     def show_settings(self) -> None:
         from journal.ui.settings_view import SettingsView
 
-        previous = self.view
-        self.show(SettingsView(self, back=previous))
+        self.show(SettingsView(self, back=self.view))
 
     def when_unlocked(self, then: Callable[[], None]) -> None:
         """Run `then` once entries can be read: right away, with the remembered key, or
@@ -128,15 +137,21 @@ class JournalApp:
 
     async def finish_unlock(self, vault: UnlockedVault, then: Callable[[], None]) -> None:
         self.unlocked = vault
-        result = await asyncio.to_thread(vault.load_all)
+        await self.reload_entries()
+        then()
+
+    async def reload_entries(self) -> None:
+        if self.unlocked is None:
+            return
+        result = await asyncio.to_thread(self.unlocked.load_all)
         self.entries = result.entries
         self.unreadable = result.unreadable
-        then()
 
     # --- entries ---
 
     def entry_saved(self, entry: Entry) -> None:
         """Keep the in-memory list in step with what the editor wrote."""
+        self.unsynced_changes = True
         if self.unlocked is None:
             return
         others = [existing for existing in self.entries if existing.id != entry.id]
@@ -148,23 +163,78 @@ class JournalApp:
         self.settings = replace(self.settings, **changes).clamped()
         if self.root.exists():
             save_settings(self.root, self.settings)
+            self.unsynced_changes = True
+        self.rebuild_appearance()
+
+    def rebuild_appearance(self) -> None:
         self.tokens = build_tokens(self.settings, self.fonts)
         self.apply_tokens()
         if self.view is not None:
             self.page.controls = [self.view.build()]
             self.page.update()
 
+    # --- sync ---
+
+    async def sync_now(self) -> None:
+        if not self.sync_enabled or self.syncing:
+            return
+        self.syncing = True
+        self.set_sync_status("syncing")
+        try:
+            remote = configured_remote(self.config)
+            report = await asyncio.to_thread(sync_vault, self.root, remote)
+        except Offline:
+            self.set_sync_status("offline")
+        except SyncError as error:
+            self.set_sync_status(f"sync failed: {error}")
+        else:
+            self.unsynced_changes = False
+            self.set_sync_status(f"synced {clock_time(now_local())}")
+            await self.take_in_sync(report.downloaded, report.changed_entries_here)
+        finally:
+            self.syncing = False
+
+    async def take_in_sync(self, downloaded: list[str], entries_changed: bool) -> None:
+        """Refresh whatever a sync changed underneath the app."""
+        from journal.ui.editor import EditorView
+        from journal.ui.unlock import CreateView, MessageView
+
+        if (HEADER_FILE in downloaded or self.vault is None) and Vault.exists(self.root):
+            fresh = Vault.open(self.root)
+            self.vault = fresh
+            if self.unlocked is not None:  # a new passphrase set elsewhere; same key
+                self.unlocked = fresh.unlock_with_seed(self.unlocked.seed)
+        if isinstance(self.view, MessageView):
+            self.show(EditorView(self) if self.vault else CreateView(self))
+        if SETTINGS_FILE in downloaded:
+            self.settings = load_settings(self.root)
+            self.rebuild_appearance()
+        if entries_changed:
+            await self.reload_entries()
+        if self.view is not None:
+            self.view.on_sync()
+
+    def set_sync_status(self, status: str) -> None:
+        self.sync_status = status
+        if self.view is not None:
+            self.view.on_sync()
+
+    async def sync_periodically(self) -> None:
+        while True:
+            await asyncio.sleep(SYNC_EVERY_S)
+            await self.sync_now()
+
     # --- keys and window ---
 
     def on_key(self, event: ft.KeyboardEvent) -> None:
+        from journal.ui.settings_view import SettingsView
+
         if event.ctrl and event.key == "Q":
             self.page.run_task(self.quit)
         elif event.key == "F11":
             self.page.window.full_screen = not self.page.window.full_screen
             self.page.update()
         elif event.ctrl and event.key == "," and self.vault is not None:
-            from journal.ui.settings_view import SettingsView
-
             if not isinstance(self.view, SettingsView):
                 self.show_settings()
         elif self.view is not None:
@@ -177,10 +247,14 @@ class JournalApp:
     async def quit(self) -> None:
         if self.view is not None:
             self.view.leave()
+        if self.unsynced_changes:
+            # One last try to send today's writing, without holding the window open long.
+            with contextlib.suppress(TimeoutError):
+                await asyncio.wait_for(self.sync_now(), SYNC_ON_CLOSE_LIMIT_S)
         await self.page.window.destroy()
 
 
-def run(root: Path, web: bool = False) -> None:
+def run(root: Path, config: Config, web: bool = False) -> None:
     """Open the app. Fonts are copied into an app-managed assets folder first, because
     Flet can only load font files from inside its one assets folder."""
     fonts = available_fonts(user_fonts_dir())
@@ -188,7 +262,7 @@ def run(root: Path, web: bool = False) -> None:
     prepare_assets(assets, fonts)
 
     def main(page: ft.Page) -> None:
-        JournalApp(page, root, fonts).start()
+        JournalApp(page, root, fonts, config).start()
 
     ft.run(
         main,
@@ -196,6 +270,3 @@ def run(root: Path, web: bool = False) -> None:
         view=ft.AppView.WEB_BROWSER if web else ft.AppView.FLET_APP,
         no_cdn=True,  # load the web renderer and its fonts locally: no requests to a CDN
     )
-
-
-__all__ = ["JournalApp", "Tokens", "View", "run"]

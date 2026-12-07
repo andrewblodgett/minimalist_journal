@@ -14,13 +14,15 @@ from journal.dates import clock_time, day_name, month_heading
 from journal.entry import Entry
 from journal.search import search, snippet
 from journal.ui.style import FADE_MS, Tokens, detail_text, label, space
+from journal.ui.view import View
 
 SELECTED_BAR = 2  # px, the hairline that marks the selected entry
+CONTEXT_ROWS = 2  # entries kept in view above the selection when moving with the keys
 
 
-class EntryListView:
+class EntryListView(View):
     def __init__(self, app):
-        self.app = app
+        super().__init__(app)
         self.query = ""
         self.selected = 0
         self.search_focused = False
@@ -60,6 +62,7 @@ class EntryListView:
         )
         self.rows = ft.Column(spacing=0, scroll=ft.ScrollMode.AUTO, expand=True)
         self.summary = detail_text(tokens, "", color=tokens.theme.faint)
+        self.sync_line = detail_text(tokens, self.app.sync_status, color=tokens.theme.faint)
         self.refresh()
 
         page = ft.Column(
@@ -69,7 +72,14 @@ class EntryListView:
                 ft.Divider(height=1, thickness=1, color=tokens.theme.rule),
                 ft.Container(self.rows, expand=True),
                 ft.Divider(height=1, thickness=1, color=tokens.theme.rule),
-                ft.Container(self.summary, padding=ft.Padding.only(top=space(3))),
+                ft.Container(
+                    ft.Row(
+                        [ft.Container(self.summary, expand=True), self.sync_line],
+                        spacing=space(6),
+                        vertical_alignment=ft.CrossAxisAlignment.START,
+                    ),
+                    padding=ft.Padding.only(top=space(3)),
+                ),
             ],
             spacing=0,
             expand=True,
@@ -86,9 +96,12 @@ class EntryListView:
         tokens: Tokens = self.app.tokens
         self.shown = search(self.app.entries, self.query)
         self.selected = min(self.selected, max(len(self.shown) - 1, 0))
+        self.entry_rows = [EntryRow(self, tokens, entry) for entry in self.shown]
+        if self.entry_rows:
+            self.entry_rows[self.selected].set_selected(True)
 
         controls: list[ft.Control] = []
-        index = 0
+        rows = iter(self.entry_rows)
         for month, entries in groupby(self.shown, key=lambda entry: month_heading(entry.created)):
             controls.append(
                 ft.Container(
@@ -96,42 +109,11 @@ class EntryListView:
                     padding=ft.Padding.only(top=space(8), bottom=space(2)),
                 )
             )
-            for entry in entries:
-                controls.append(self.row(tokens, entry, index))
-                index += 1
+            controls.extend(next(rows).control for _ in entries)
         if not self.shown:
             controls.append(self.empty_message(tokens))
         self.rows.controls = controls
         self.summary.value = self.summary_text()
-
-    def row(self, tokens: Tokens, entry: Entry, index: int) -> ft.Control:
-        text, spans = snippet(entry.body, self.query)
-        selected = index == self.selected
-        meta = ft.Row(
-            [
-                detail_text(
-                    tokens,
-                    f"{day_name(entry.created)}, {clock_time(entry.created)}",
-                    color=tokens.theme.ink if selected else tokens.theme.detail,
-                ),
-                detail_text(tokens, f"{entry.words:,}", color=tokens.theme.faint),
-            ],
-            alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
-        )
-        preview = ft.Text(
-            spans=highlighted(tokens, text, spans),
-            max_lines=2,
-            overflow=ft.TextOverflow.ELLIPSIS,
-        )
-        bar = tokens.theme.ink if selected else ft.Colors.TRANSPARENT
-        return ft.Container(
-            ft.Column([meta, preview], spacing=space(1)),
-            key=ft.ScrollKey(entry.id),
-            padding=ft.Padding.only(left=space(4), top=space(3), bottom=space(3)),
-            border=ft.Border.only(left=ft.BorderSide(SELECTED_BAR, bar)),
-            animate=FADE_MS,
-            on_click=lambda _, chosen=entry: self.open(chosen),
-        )
 
     def empty_message(self, tokens: Tokens) -> ft.Control:
         if self.query:
@@ -171,12 +153,22 @@ class EntryListView:
         self.search_focused = focused
 
     def move(self, step: int) -> None:
+        """Move the selection; only the two rows involved change."""
         if not self.shown:
             return
-        self.selected = min(max(self.selected + step, 0), len(self.shown) - 1)
-        self.refresh()
+        target = min(max(self.selected + step, 0), len(self.shown) - 1)
+        self.entry_rows[self.selected].set_selected(False)
+        self.entry_rows[target].set_selected(True)
+        self.selected = target
         self.app.page.update()
-        self.app.page.run_task(self.rows.scroll_to, scroll_key=self.shown[self.selected].id)
+        # Keep a couple of entries visible above the selection instead of pinning the
+        # selected row to the top edge (like vim's scrolloff).
+        anchor = target - CONTEXT_ROWS
+        if anchor <= 0:
+            self.app.page.run_task(self.rows.scroll_to, offset=0, duration=FADE_MS)
+        else:
+            key = self.shown[anchor].id
+            self.app.page.run_task(self.rows.scroll_to, scroll_key=key, duration=FADE_MS)
 
     def on_key(self, event: ft.KeyboardEvent) -> bool:
         key = event.key
@@ -200,8 +192,50 @@ class EntryListView:
             return False
         return True
 
-    def leave(self) -> None:
-        pass
+    def on_sync(self) -> None:
+        """Show the new sync status, and any entries the sync brought in."""
+        self.sync_line.value = self.app.sync_status
+        self.refresh()
+        self.app.page.update()
+
+
+class EntryRow:
+    """One entry in the list: its date and word count, a preview, and a hairline on the
+    left that marks the selected row."""
+
+    def __init__(self, view: EntryListView, tokens: Tokens, entry: Entry):
+        self.tokens = tokens
+        text, spans = snippet(entry.body, view.query)
+        self.date = ft.Text(
+            f"{day_name(entry.created)}, {clock_time(entry.created)}",
+            style=tokens.detail_style(),
+            color=tokens.theme.detail,
+        )
+        meta = ft.Row(
+            [self.date, detail_text(tokens, f"{entry.words:,}", color=tokens.theme.faint)],
+            alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
+        )
+        preview = ft.Text(
+            spans=highlighted(tokens, text, spans),
+            max_lines=2,
+            overflow=ft.TextOverflow.ELLIPSIS,
+        )
+        self.control = ft.Container(
+            ft.Column([meta, preview], spacing=space(1)),
+            key=ft.ScrollKey(entry.id),
+            # room on the right for the scrollbar, clear of the word count
+            padding=ft.Padding.only(left=space(4), right=space(3), top=space(3), bottom=space(3)),
+            border=self.bar(selected=False),
+            on_click=lambda _: view.open(entry),
+        )
+
+    def bar(self, selected: bool) -> ft.Border:
+        color = self.tokens.theme.ink if selected else ft.Colors.TRANSPARENT
+        return ft.Border.only(left=ft.BorderSide(SELECTED_BAR, color))
+
+    def set_selected(self, selected: bool) -> None:
+        self.control.border = self.bar(selected)
+        self.date.color = self.tokens.theme.ink if selected else self.tokens.theme.detail
 
 
 def highlighted(tokens: Tokens, text: str, spans: list[tuple[int, int]]) -> list[ft.TextSpan]:

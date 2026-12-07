@@ -187,3 +187,74 @@ def test_forget_key(tmp_path, memory_keychain):
     run(root, "init", secrets=[PASSPHRASE, PASSPHRASE], answers=[True])
     run(root, "forget-key")
     assert memory_keychain == {}
+
+
+# --- sync, export, backup ---
+
+
+def test_sync_setup_stores_the_token_and_syncs(tmp_path, monkeypatch):
+    from fake_github import FakeGitHub
+    from journal.config import load_config
+    from journal.sync import GitHubRemote
+
+    github = FakeGitHub()
+    tokens = {}
+    monkeypatch.setattr(keychain, "store_token", lambda repo, t: tokens.__setitem__(repo, t) or 1)
+    root = tmp_path / "vault"
+    make_vault(root)
+    console = ScriptedConsole(secrets=[github.token])
+    remote = GitHubRemote(github.repo, github.token, client=github.client())
+
+    code = cli.cmd_sync_setup(root, load_config(), github.repo, "main", console, remote=remote)
+
+    assert code == 0, console.text
+    assert tokens == {github.repo: github.token}
+    assert load_config().sync_repo == github.repo
+    assert "vault.json" in github.files()
+
+    laptop = tmp_path / "laptop"
+    console = ScriptedConsole(secrets=[github.token])
+    remote = GitHubRemote(github.repo, github.token, client=github.client())
+    cli.cmd_sync_setup(laptop, load_config(), github.repo, "main", console, remote=remote)
+    assert "Your journal is now on this computer" in console.text
+    assert Vault.open(laptop).unlock(PASSPHRASE)
+
+
+def test_sync_setup_rejects_a_malformed_repository(tmp_path):
+    code, console = run(tmp_path, "sync-setup", "not-a-repo")
+    assert code == 1
+    assert "owner/name" in console.text
+
+
+def test_sync_without_setup_says_how(tmp_path):
+    code, console = run(tmp_path / "vault", "sync")
+    assert code == 1
+    assert "journal sync-setup" in console.text
+
+
+def test_export_asks_first_and_writes_markdown(tmp_path):
+    from journal.entry import Entry
+
+    root = tmp_path / "vault"
+    make_vault(root)
+    Vault.open(root).save(Entry.new("exported words"))
+    out = tmp_path / "out"
+
+    code, _ = run(root, "export", str(out), secrets=[PASSPHRASE], answers=[False])
+    assert code == 1
+    assert not out.exists()
+
+    code, console = run(root, "export", str(out), secrets=[PASSPHRASE], answers=[True])
+    assert code == 0
+    assert "plain text" in console.text
+    (written,) = out.glob("*.md")
+    assert written.read_text().endswith("exported words\n")
+
+
+def test_backup_needs_no_passphrase(tmp_path):
+    root = tmp_path / "vault"
+    make_vault(root)
+    code, console = run(root, "backup", str(tmp_path / "backups"))
+    assert code == 0
+    assert "still encrypted" in console.text
+    assert list((tmp_path / "backups").glob("journal-backup-*.zip"))

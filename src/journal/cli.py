@@ -10,9 +10,11 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from journal import crypto, keychain
-from journal.config import config_path, load_config, user_fonts_dir
+from journal.config import Config, config_path, load_config, save_config, user_fonts_dir
 from journal.entry import Entry
+from journal.export import backup_zip, export_markdown
 from journal.legacy import fingerprint, scan_legacy
+from journal.sync import TOKEN_ENV, GitHubRemote, SyncError, configured_remote, sync_vault
 from journal.vault import UnlockedVault, Vault, VaultError
 
 MIN_PASSPHRASE_LENGTH = 8
@@ -209,6 +211,78 @@ def cmd_check(root: Path, console: Console) -> int:
     return 1 if result.unreadable else 0
 
 
+def cmd_sync_setup(
+    root: Path, config: Config, repo: str, branch: str, console: Console, remote=None
+) -> int:
+    """Connect this device to a private GitHub repository and sync once.
+
+    On a second computer, run this before `journal init`: the first sync brings the
+    whole journal (still encrypted) down from GitHub.
+    """
+    if repo.count("/") != 1 or not all(repo.split("/")):
+        raise CommandError("Give the repository as owner/name, e.g. ada/journal-vault.")
+    console.say(
+        "Sync needs a fine-grained GitHub token for this one repository, with\n"
+        "Contents: read and write. Create one at github.com/settings/personal-access-tokens."
+    )
+    token = console.secret("Token: ").strip()
+    remote = remote or GitHubRemote(repo, token, branch)
+    try:
+        remote.check_access()
+    except SyncError as error:
+        raise CommandError(str(error)) from error
+    if keychain.store_token(repo, token):
+        console.say("Token stored in this computer's keychain.")
+    else:
+        console.say(f"No keychain here: set {TOKEN_ENV} to the token in your shell instead.")
+    save_config(Config(vault_path=config.vault_path, sync_repo=repo, sync_branch=branch))
+    return run_sync(root, remote, console)
+
+
+def cmd_sync(root: Path, config: Config, console: Console) -> int:
+    try:
+        remote = configured_remote(config)
+    except SyncError as error:
+        raise CommandError(str(error)) from error
+    if remote is None:
+        raise CommandError("Sync is not set up. Run: journal sync-setup owner/repository")
+    return run_sync(root, remote, console)
+
+
+def run_sync(root: Path, remote: GitHubRemote, console: Console) -> int:
+    had_journal = Vault.exists(root)
+    try:
+        report = sync_vault(root, remote)
+    except SyncError as error:
+        raise CommandError(str(error)) from error
+    console.say(f"Synced with {remote.repo}: {report.summary()}.")
+    if not had_journal and Vault.exists(root):
+        console.say(f"Your journal is now on this computer, at {root}.")
+    for name in report.set_aside:
+        console.say(f"Settings changed on two devices; this device's version is in {name}.")
+    return 0
+
+
+def cmd_export(root: Path, folder: Path, console: Console) -> int:
+    vault = unlock(open_vault(root), console)
+    console.say(
+        "The export is plain text: anyone who can open those files can read them.\n"
+        f"It will be written to {folder}."
+    )
+    if not console.confirm("Export every entry as Markdown?"):
+        return 1
+    written = export_markdown(vault.load_all().entries, folder)
+    console.say(f"Wrote {len(written)} files.")
+    return 0
+
+
+def cmd_backup(root: Path, folder: Path, console: Console) -> int:
+    open_vault(root)
+    archive = backup_zip(root, folder)
+    console.say(f"Backed up to {archive}. It is still encrypted; unzip it to restore.")
+    return 0
+
+
 def cmd_where(root: Path, console: Console) -> int:
     console.say(f"journal     {root}")
     console.say(f"config      {config_path()}")
@@ -236,6 +310,14 @@ def build_parser() -> argparse.ArgumentParser:
     commands.add_parser("change-passphrase", help="choose a new passphrase")
     commands.add_parser("forget-key", help="stop remembering the key on this computer")
     commands.add_parser("check", help="decrypt every entry and report any that fail")
+    setup = commands.add_parser("sync-setup", help="sync with a private GitHub repository")
+    setup.add_argument("repo", help="owner/name of a private repository")
+    setup.add_argument("--branch", default="main")
+    commands.add_parser("sync", help="sync now")
+    export = commands.add_parser("export", help="write every entry as a Markdown file")
+    export.add_argument("folder", type=Path)
+    backup = commands.add_parser("backup", help="zip the encrypted journal into a folder")
+    backup.add_argument("folder", type=Path)
     commands.add_parser("where", help="show where the journal and settings are stored")
     return parser
 
@@ -243,12 +325,13 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: Sequence[str] | None = None, console: Console | None = None) -> int:
     args = build_parser().parse_args(argv)
     console = console or Console()
-    root = args.vault.expanduser() if args.vault else load_config().vault_root
+    config = load_config()
+    root = args.vault.expanduser() if args.vault else config.vault_root
 
     if args.command is None:
         from journal.ui.app import run  # Flet loads only when the window is wanted
 
-        run(root, web=args.web)
+        run(root, config, web=args.web)
         return 0
 
     handlers = {
@@ -257,6 +340,10 @@ def main(argv: Sequence[str] | None = None, console: Console | None = None) -> i
         "change-passphrase": lambda: cmd_change_passphrase(root, console),
         "forget-key": lambda: cmd_forget_key(root, console),
         "check": lambda: cmd_check(root, console),
+        "sync-setup": lambda: cmd_sync_setup(root, config, args.repo, args.branch, console),
+        "sync": lambda: cmd_sync(root, config, console),
+        "export": lambda: cmd_export(root, args.folder.expanduser(), console),
+        "backup": lambda: cmd_backup(root, args.folder.expanduser(), console),
         "where": lambda: cmd_where(root, console),
     }
     try:

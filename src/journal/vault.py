@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import threading
 import uuid
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -24,6 +25,10 @@ from journal.files import write_atomic
 
 HEADER_FILE = "vault.json"
 ENTRIES_DIR = "entries"
+
+# Held while writing vault files, so sync never replaces a file in the instant an
+# autosave writes it. One journal is open per process, so one lock is enough.
+VAULT_WRITE_LOCK = threading.RLock()
 
 
 class VaultError(Exception):
@@ -180,11 +185,14 @@ class Vault:
 
     def save(self, entry: Entry) -> Path:
         path = self.path_for(entry.id)
-        write_atomic(path, seal_entry(self.public_key, entry))
+        data = seal_entry(self.public_key, entry)
+        with VAULT_WRITE_LOCK:
+            write_atomic(path, data)
         return path
 
     def delete(self, entry_id: str) -> None:
-        self.path_for(entry_id).unlink(missing_ok=True)
+        with VAULT_WRITE_LOCK:
+            self.path_for(entry_id).unlink(missing_ok=True)
 
     # --- unlocking ---
 
@@ -224,8 +232,9 @@ class UnlockedVault(Vault):
                 continue
             if path.stem != entry.id:
                 entry = replace(entry, id=str(uuid.uuid4()))
-                self.save(entry)
-                path.unlink()
+                with VAULT_WRITE_LOCK:
+                    self.save(entry)
+                    path.unlink()
             entries.append(entry)
         entries.sort(key=lambda entry: entry.created, reverse=True)
         return LoadResult(entries, unreadable)

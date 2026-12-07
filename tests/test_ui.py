@@ -13,7 +13,7 @@ from journal.ui.editor import EditorView
 from journal.ui.entry_list import EntryListView, highlighted
 from journal.ui.settings_view import SettingsView
 from journal.ui.style import build_tokens
-from journal.ui.unlock import CreateView, UnlockView
+from journal.ui.unlock import CreateView, MessageView, UnlockView
 from journal.vault import Vault
 
 PASSPHRASE = "a passphrase for the ui tests"
@@ -31,6 +31,7 @@ class StandInApp:
         self.entries: list[Entry] = []
         self.unreadable: list[Path] = []
         self.saved: list[Entry] = []
+        self.sync_status = "synced 9:20 pm"
 
     def entry_saved(self, entry: Entry) -> None:
         self.saved.append(entry)
@@ -55,6 +56,7 @@ def test_every_view_builds(app):
         UnlockView(app, then=lambda: None),
         CreateView(app),
         SettingsView(app, back=None),
+        MessageView(app, "Fetching your journal from GitHub"),
     ]
     for view in views:
         assert isinstance(view.build(), ft.Control)

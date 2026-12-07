@@ -18,13 +18,14 @@ from journal.entry import Entry, now_local
 from journal.prompts import prompt_for
 from journal.text import word_count
 from journal.ui.style import FADE_MS, Tokens, detail_text, label, space
+from journal.ui.view import View
 
 AUTOSAVE_DELAY_S = 2.0
 
 
-class EditorView:
+class EditorView(View):
     def __init__(self, app, entry: Entry | None = None):
-        self.app = app
+        super().__init__(app)
         self.prompt = prompt_for(date.today(), app.prompts)
         self.entry = entry
         self.is_new = entry is None
