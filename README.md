@@ -241,6 +241,13 @@ uv run pytest
 uv run ruff check . && uv run ruff format --check .
 ```
 
+To time the parts that grow with the journal (loading, the entry list, the Numbers
+report) on invented journals of 247 and 3,650 entries:
+
+```bash
+uv run python scripts/benchmark.py
+```
+
 The code is in `src/journal`. The modules below the UI (`crypto`, `vault`, `entry`,
 `sync`, `capture`, `stats`, `search`, `export`, `legacy`) are plain Python with no Flet
 in them, and the tests exercise them directly, including whole syncs against an
