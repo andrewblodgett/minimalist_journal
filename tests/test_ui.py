@@ -1,0 +1,137 @@
+"""The views are built against a stand-in app (no window), which catches mistakes in how
+Flet controls are put together, and the editor's saving rules are checked directly."""
+
+from pathlib import Path
+
+import flet as ft
+import pytest
+
+from journal.entry import Entry
+from journal.fonts import bundled_fonts
+from journal.settings import Settings
+from journal.ui.editor import EditorView
+from journal.ui.entry_list import EntryListView, highlighted
+from journal.ui.settings_view import SettingsView
+from journal.ui.style import build_tokens
+from journal.ui.unlock import CreateView, UnlockView
+from journal.vault import Vault
+
+PASSPHRASE = "a passphrase for the ui tests"
+
+
+class StandInApp:
+    def __init__(self, root: Path):
+        self.root = root
+        self.fonts = bundled_fonts()
+        self.settings = Settings()
+        self.tokens = build_tokens(self.settings, self.fonts)
+        self.prompts = ["What did you notice today?"]
+        self.vault = Vault.create(root, PASSPHRASE)
+        self.unlocked = self.vault
+        self.entries: list[Entry] = []
+        self.unreadable: list[Path] = []
+        self.saved: list[Entry] = []
+
+    def entry_saved(self, entry: Entry) -> None:
+        self.saved.append(entry)
+
+    def show_editor(self, entry=None): ...
+    def show_list(self): ...
+    def show_settings(self): ...
+    def change_settings(self, **changes): ...
+
+
+@pytest.fixture
+def app(tmp_path):
+    return StandInApp(tmp_path / "vault")
+
+
+def test_every_view_builds(app):
+    app.entries = [Entry.new("A heron stood on the far bank."), Entry.new("Rain all day.")]
+    views = [
+        EditorView(app),
+        EditorView(app, app.entries[0]),
+        EntryListView(app),
+        UnlockView(app, then=lambda: None),
+        CreateView(app),
+        SettingsView(app, back=None),
+    ]
+    for view in views:
+        assert isinstance(view.build(), ft.Control)
+
+
+def test_new_editor_shows_the_prompt_and_saves_nothing_while_empty(app):
+    editor = EditorView(app)
+    editor.build()
+    assert editor.field.hint_text == "What did you notice today?"
+    editor.dirty = True
+    editor.field.value = "   \n"
+    editor.save()
+    assert app.saved == []
+    assert app.vault.entry_paths() == []
+
+
+def test_editor_saves_a_new_entry_with_its_prompt_and_then_updates_it(app):
+    editor = EditorView(app)
+    editor.build()
+    editor.dirty = True
+    editor.field.value = "First words."
+    editor.save()
+    editor.dirty = True
+    editor.field.value = "First words, then more."
+    editor.save()
+
+    assert len(app.vault.entry_paths()) == 1
+    stored = app.vault.load(app.saved[-1].id)
+    assert stored.body == "First words, then more."
+    assert stored.prompt == "What did you notice today?"
+    assert app.saved[0].id == app.saved[1].id
+    assert editor.status.value.startswith("saved ")
+
+
+def test_editing_an_existing_entry_keeps_its_id_and_date(app):
+    original = Entry.new("Before.")
+    app.vault.save(original)
+    editor = EditorView(app, original)
+    editor.build()
+    assert editor.field.hint_text is None  # no prompt over an existing entry
+    editor.dirty = True
+    editor.field.value = "After."
+    editor.leave()
+
+    stored = app.vault.load(original.id)
+    assert stored.body == "After."
+    assert stored.created == original.created
+    assert stored.modified >= original.modified
+
+
+def test_editor_does_not_rewrite_an_unchanged_entry(app):
+    original = Entry.new("Untouched.")
+    path = app.vault.save(original)
+    before = path.read_bytes()
+    editor = EditorView(app, original)
+    editor.build()
+    editor.leave()
+    assert path.read_bytes() == before
+
+
+def test_highlighted_marks_exactly_the_matches(app):
+    spans = highlighted(app.tokens, "Rain again, rain.", [(0, 4), (12, 16)])
+    marked = [span.text for span in spans if span.style.bgcolor == app.tokens.theme.mark]
+    assert marked == ["Rain", "rain"]
+    assert "".join(span.text for span in spans) == "Rain again, rain."
+
+
+def test_tokens_follow_the_settings():
+    fonts = bundled_fonts()
+    tokens = build_tokens(Settings(text_size=24, column_width=60, theme="paper"), fonts)
+    assert tokens.text_size == 24
+    assert tokens.small_size < tokens.text_size < tokens.heading_size
+    assert tokens.column_width_px == 60 * 24 // 2
+    assert tokens.theme.name == "paper"
+    assert tokens.text_italic_font == "IM Fell Great Primer Italic"
+
+
+def test_tokens_fall_back_when_a_chosen_font_is_gone():
+    tokens = build_tokens(Settings(text_font="Deleted Font"), bundled_fonts())
+    assert tokens.text_font == "IM Fell Great Primer"

@@ -2,7 +2,7 @@ from datetime import date, timedelta
 
 from journal.entry import Entry
 from journal.prompts import load_prompts, prompt_for
-from journal.search import match_spans, parse_query, search
+from journal.search import match_spans, parse_query, search, snippet
 from journal.text import preview, tokenize, word_count
 
 
@@ -48,3 +48,28 @@ def test_daily_prompt_is_stable_and_varies():
 def test_custom_prompts_file_in_vault(tmp_path):
     (tmp_path / "prompts.txt").write_text("# mine\nOnly prompt\n")
     assert load_prompts(tmp_path) == ["Only prompt"]
+
+
+def test_snippet_without_query_is_the_start_on_one_line():
+    text, spans = snippet("First line.\n\nSecond line.")
+    assert text == "First line. Second line."
+    assert spans == []
+
+
+def test_snippet_cuts_long_text_at_a_word():
+    text, _ = snippet("word " * 100, limit=22)
+    assert text == "word word word word…"
+
+
+def test_snippet_moves_to_a_late_match_and_highlights_it():
+    body = " ".join(["filler"] * 60) + " the lighthouse keeper " + " ".join(["more"] * 60)
+    text, spans = snippet(body, "lighthouse", limit=80)
+    assert text.startswith("…") and text.endswith("…")
+    assert len(spans) == 1
+    start, end = spans[0]
+    assert text[start:end] == "lighthouse"
+
+
+def test_snippet_highlights_case_insensitively_near_the_start():
+    text, spans = snippet("Rain again. rain all day.", "RAIN")
+    assert [text[s:e] for s, e in spans] == ["Rain", "rain"]

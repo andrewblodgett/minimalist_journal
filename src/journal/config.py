@@ -22,6 +22,14 @@ def data_dir() -> Path:
     return Path(platformdirs.user_data_dir(APP_NAME))
 
 
+def cache_dir() -> Path:
+    """Rebuildable files, such as the folder of fonts the app hands to Flet."""
+    flet_storage = os.environ.get("FLET_APP_STORAGE_TEMP")
+    if flet_storage:
+        return Path(flet_storage)
+    return Path(platformdirs.user_cache_dir(APP_NAME))
+
+
 def config_path() -> Path:
     return Path(platformdirs.user_config_dir(APP_NAME)) / "config.json"
 

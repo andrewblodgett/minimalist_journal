@@ -42,3 +42,34 @@ def match_spans(text: str, query: str) -> list[tuple[int, int]]:
         else:
             merged.append((start, end))
     return merged
+
+
+ELLIPSIS = "…"
+
+
+def snippet(text: str, query: str = "", limit: int = 200) -> tuple[str, list[tuple[int, int]]]:
+    """A one-paragraph preview of `text` for the entry list, and the ranges to highlight.
+
+    Line breaks become spaces. With no match (or no query) the preview is the start of
+    the entry; otherwise it starts a little before the first match, at a word boundary,
+    so the match is visible. Highlight ranges are relative to the returned preview.
+    """
+    flat = " ".join(text.split())
+    spans = match_spans(flat, query) if query else []
+
+    start = 0
+    lead_in = limit // 4
+    if spans and spans[0][0] > lead_in:
+        start = flat.rfind(" ", 0, spans[0][0] - lead_in) + 1
+    end = len(flat)
+    if end - start > limit:
+        cut = flat.rfind(" ", start, start + limit)
+        end = cut if cut > start else start + limit
+
+    prefix = ELLIPSIS if start > 0 else ""
+    suffix = ELLIPSIS if end < len(flat) else ""
+    shift = len(prefix) - start
+    visible = [
+        (max(s, start) + shift, min(e, end) + shift) for s, e in spans if s < end and e > start
+    ]
+    return prefix + flat[start:end] + suffix, visible
