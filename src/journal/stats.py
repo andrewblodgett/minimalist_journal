@@ -171,11 +171,20 @@ class WordStat:
     last_used: datetime
 
 
-def word_stats(entries: Iterable[Entry]) -> dict[str, WordStat]:
+# Each entry with its words, oldest first. Tokenizing is the slowest part of the numbers,
+# so `report` does it once and hands the result to everything that reads words.
+TokenizedEntries = list[tuple[Entry, list[str]]]
+
+
+def tokenize_entries(entries: Iterable[Entry]) -> TokenizedEntries:
+    return [(entry, tokenize(entry.body)) for entry in sorted(entries, key=lambda e: e.created)]
+
+
+def word_stats(written: TokenizedEntries) -> dict[str, WordStat]:
     """Every word you have used, with how often and when first and last."""
     found: dict[str, WordStat] = {}
-    for entry in sorted(entries, key=lambda e: e.created):
-        for word in tokenize(entry.body):
+    for entry, tokens in written:
+        for word in tokens:
             stat = found.get(word)
             if stat is None:
                 found[word] = WordStat(word, 1, entry.created, entry.created)
@@ -333,9 +342,8 @@ def heaps_fit(tokens_in_order: list[str], start: int = 10) -> HeapsFit | None:
     return HeapsFit(k=10**line.intercept, beta=line.slope, r_squared=line.r_squared, line=line)
 
 
-def tokens_in_writing_order(entries: Iterable[Entry]) -> list[str]:
-    ordered = sorted(entries, key=lambda e: e.created)
-    return [token for entry in ordered for token in tokenize(entry.body)]
+def tokens_in_writing_order(written: TokenizedEntries) -> list[str]:
+    return [token for _, tokens in written for token in tokens]
 
 
 # --- everything the numbers screen and `journal stats` show ---
@@ -366,7 +374,8 @@ class Report:
 
 def report(entries: list[Entry], now: datetime) -> Report:
     """Compute every number at once. `now` must be timezone-aware, like entry dates."""
-    words = word_stats(entries)
+    written = tokenize_entries(entries)
+    words = word_stats(written)
     counts = Counter({word: stat.count for word, stat in words.items()})
     daily = daily_words(entries)
     month_start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
@@ -384,5 +393,5 @@ def report(entries: list[Entry], now: datetime) -> Report:
         new_this_month=new_words(words, since=month_start, limit=None),
         vocabulary=vocabulary(counts),
         zipf=zipf_fit(counts),
-        heaps=heaps_fit(tokens_in_writing_order(entries)),
+        heaps=heaps_fit(tokens_in_writing_order(written)),
     )

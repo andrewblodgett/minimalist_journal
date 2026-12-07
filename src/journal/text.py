@@ -17,9 +17,8 @@ def word_count(text: str) -> int:
 
 def tokenize(text: str) -> list[str]:
     """Lowercase words for search and vocabulary statistics."""
-    return [
-        match.group().replace(RIGHT_SINGLE_QUOTE, "'").lower() for match in _WORD.finditer(text)
-    ]
+    straightened = text.replace(RIGHT_SINGLE_QUOTE, "'")
+    return [word.lower() for word in _WORD.findall(straightened)]
 
 
 def preview(text: str, limit: int = 160) -> str:

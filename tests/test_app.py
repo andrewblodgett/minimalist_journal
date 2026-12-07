@@ -150,6 +150,30 @@ def test_the_numbers_page_follows_a_theme_change(root):
     assert stats.shades != black
 
 
+def test_the_numbers_are_counted_again_only_after_a_change(root, monkeypatch):
+    from journal import stats
+
+    counts: list[int] = []
+    real_report = stats.report
+
+    def counting_report(entries, now):
+        counts.append(len(entries))
+        return real_report(entries, now)
+
+    monkeypatch.setattr(stats, "report", counting_report)
+    Vault.create(root, PASSPHRASE)
+    app = make_app(root, syncing=False)
+    app.unlocked = Vault.open(root).unlock(PASSPHRASE)
+    asyncio.run(app.open_stats())
+    asyncio.run(app.open_stats())
+    assert counts == [0]
+    assert isinstance(app.view, StatsView)
+
+    app.entry_saved(Entry.new("one more"))
+    asyncio.run(app.open_stats())
+    assert counts == [0, 1]
+
+
 def test_new_appearance_keeps_the_text_being_typed(root):
     Vault.create(root, PASSPHRASE)
     app = make_app(root, syncing=False)

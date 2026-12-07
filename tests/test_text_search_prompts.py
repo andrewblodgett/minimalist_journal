@@ -3,7 +3,7 @@ from datetime import date, timedelta
 from journal.entry import Entry
 from journal.prompts import load_prompts, prompt_for
 from journal.search import match_spans, parse_query, search, snippet
-from journal.text import preview, tokenize, word_count
+from journal.text import _WORD, RIGHT_SINGLE_QUOTE, preview, tokenize, word_count
 
 
 def test_word_count_and_tokenize():
@@ -12,6 +12,19 @@ def test_word_count_and_tokenize():
     assert tokenize(text) == ["don't", "panic", "it's", "o'clock", "well-known", "fact"]
     curly = "Curly \u2019quotes\u2019 don\u2019t matter"
     assert tokenize(curly) == ["curly", "quotes", "don't", "matter"]
+
+
+def test_tokenize_matches_straightening_each_word_after_matching():
+    """tokenize straightens curly apostrophes in the whole text before matching, which is
+    faster; it must give exactly what matching first and fixing each word gives."""
+    text = (
+        "\u0130stanbul\u2019s caf\u00e9 \u2014 na\u00efve, co-operate; 'quoted' "
+        "rock\u2019n\u2019roll x2 \u00c9T\u00c9 don\u2019t-stop _under_ \u2019tis end\u2019"
+    )
+    word_by_word = [
+        match.group().replace(RIGHT_SINGLE_QUOTE, "'").lower() for match in _WORD.finditer(text)
+    ]
+    assert tokenize(text) == word_by_word
 
 
 def test_preview_takes_first_nonblank_line():

@@ -21,6 +21,7 @@ from journal.stats import (
     new_words,
     report,
     streaks,
+    tokenize_entries,
     tokens_in_writing_order,
     totals,
     vocabulary,
@@ -119,7 +120,7 @@ def test_intensity_with_few_values():
 def test_dictionary_skips_function_words_and_tracks_first_and_last_use():
     first = entry_on(date(2026, 1, 5), "The heron and the river.")
     second = entry_on(date(2026, 3, 1), "Another heron!")
-    stats = word_stats([second, first])
+    stats = word_stats(tokenize_entries([second, first]))
 
     top = dictionary(stats, limit=3)
     assert top[0].word == "heron"
@@ -202,7 +203,7 @@ def test_fits_decline_too_little_text():
 def test_tokens_follow_writing_order():
     later = entry_on(date(2026, 2, 1), "second")
     earlier = entry_on(date(2026, 1, 1), "first")
-    assert tokens_in_writing_order([later, earlier]) == ["first", "second"]
+    assert tokens_in_writing_order(tokenize_entries([later, earlier])) == ["first", "second"]
 
 
 # --- the whole report ---

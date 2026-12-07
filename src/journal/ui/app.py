@@ -14,6 +14,7 @@ import logging
 from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import flet as ft
 
@@ -28,6 +29,9 @@ from journal.settings import SETTINGS_FILE, load_settings, save_settings
 from journal.ui.style import build_tokens, flet_theme
 from journal.ui.view import View
 from journal.vault import HEADER_FILE, UnlockedVault, Vault
+
+if TYPE_CHECKING:
+    from journal.stats import Report
 
 APP_TITLE = "Journal"
 SYNC_EVERY_S = 15 * 60
@@ -47,6 +51,9 @@ class JournalApp:
         self.unlocked: UnlockedVault | None = None
         self.entries: list[Entry] = []  # newest first; filled once unlocked
         self.unreadable: list[Path] = []
+        # The last numbers report and the entries list it counted. Saving or reloading
+        # replaces `entries` with a new list, which is how a stale report is noticed.
+        self.counted: tuple[list[Entry], Report] | None = None
         self.settings = load_settings(root)
         self.tokens = build_tokens(self.settings, fonts)
         self.prompts = load_prompts(root)
@@ -125,14 +132,23 @@ class JournalApp:
         self.when_unlocked(lambda: self.page.run_task(self.open_stats))
 
     async def open_stats(self) -> None:
-        """Count everything off the UI thread, with a quiet line showing meanwhile."""
+        """Count everything off the UI thread, with a quiet line showing meanwhile. The
+        last count is reused while the entries and the date are the same."""
         from journal.stats import report
         from journal.ui.stats_view import StatsView
         from journal.ui.unlock import MessageView
 
+        now = now_local()
+        if self.counted is not None:
+            counted_entries, result = self.counted
+            if counted_entries is self.entries and result.today == now.date():
+                self.show(StatsView(self, result))
+                return
         waiting = MessageView(self, "Counting")
         self.show(waiting)
-        result = await asyncio.to_thread(report, list(self.entries), now_local())
+        entries = self.entries
+        result = await asyncio.to_thread(report, list(entries), now)
+        self.counted = (entries, result)
         if self.view is waiting:
             self.show(StatsView(self, result))
 
