@@ -56,12 +56,14 @@ class StatsView(View):
     def __init__(self, app, report: Report):
         super().__init__(app)
         self.report = report
-        self.shades = sequential_scale(app.tokens.theme)
 
     # --- page ---
 
     def build(self) -> ft.Control:
         tokens: Tokens = self.app.tokens
+        # Built here, not once in __init__, so a theme changed in settings (opened from
+        # this page) shows when you come back.
+        self.shades = sequential_scale(tokens.theme)
         top = ft.Row(
             [
                 ft.Container(

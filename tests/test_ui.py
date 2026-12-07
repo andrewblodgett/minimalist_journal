@@ -1,8 +1,9 @@
 """The views are built against a stand-in app (no window), which catches mistakes in how
 Flet controls are put together, and the editor's saving rules are checked directly."""
 
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
+from types import SimpleNamespace
 
 import flet as ft
 import pytest
@@ -12,11 +13,11 @@ from journal.fonts import bundled_fonts
 from journal.settings import Settings
 from journal.stats import monthly_usage, report
 from journal.ui.editor import EditorView
-from journal.ui.entry_list import EntryListView, highlighted
+from journal.ui.entry_list import PAGE_ROWS, EntryListView, highlighted
 from journal.ui.settings_view import SettingsView
 from journal.ui.stats_view import StatsView
 from journal.ui.style import build_tokens
-from journal.ui.unlock import CreateView, MessageView, UnlockView
+from journal.ui.unlock import CreateView, FetchingView, MessageView, UnlockView
 from journal.vault import Vault
 
 PASSPHRASE = "a passphrase for the ui tests"
@@ -51,10 +52,12 @@ class StandInApp:
         self.saved: list[Entry] = []
         self.sync_status = "synced 9:20 pm"
         self.sync_enabled = True
+        self.syncing = False
 
     def entry_saved(self, entry: Entry) -> None:
         self.saved.append(entry)
 
+    async def sync_now(self): ...
     def show_editor(self, entry=None): ...
     def show_list(self): ...
     def show_settings(self): ...
@@ -76,7 +79,8 @@ def test_every_view_builds(app):
         UnlockView(app, then=lambda: None),
         CreateView(app),
         SettingsView(app, back=None),
-        MessageView(app, "Fetching your journal from GitHub"),
+        MessageView(app, "Counting"),
+        FetchingView(app),
         StatsView(app, report(app.entries, now_local())),
         StatsView(app, report([], now_local())),
     ]
@@ -178,6 +182,72 @@ def test_editor_never_overwrites_another_computers_edit(app):
 
     bodies = sorted(entry.body for entry in app.vault.load_all().entries)
     assert bodies == ["edited on the laptop", "written here, and more"]
+
+
+def daily_entries(count: int) -> list[Entry]:
+    """`count` entries a day apart, newest first, spanning several months."""
+    newest = datetime(2026, 12, 6, 21).astimezone()
+    return [Entry.new(f"Day {n}: rain again.", at=newest - timedelta(days=n)) for n in range(count)]
+
+
+def headings(view: EntryListView) -> list[str]:
+    """The month headings among the list's rows, in order."""
+    return [
+        control.content.value
+        for control in view.rows.controls
+        if isinstance(getattr(control, "content", None), ft.Text)
+    ]
+
+
+def test_the_list_builds_one_page_of_rows_and_adds_more_on_scrolling(app):
+    app.entries = daily_entries(150)
+    view = EntryListView(app)
+    view.build()
+    assert len(view.entry_rows) == PAGE_ROWS
+    assert view.summary.value.startswith("150 entries")
+
+    far_from_the_end = SimpleNamespace(pixels=0, max_scroll_extent=5000, viewport_dimension=600)
+    view.on_scroll(far_from_the_end)
+    assert len(view.entry_rows) == PAGE_ROWS
+    near_the_end = SimpleNamespace(pixels=4500, max_scroll_extent=5000, viewport_dimension=600)
+    view.on_scroll(near_the_end)
+    assert len(view.entry_rows) == 2 * PAGE_ROWS
+    assert len(headings(view)) == len(set(headings(view)))  # no month heading repeated
+
+
+def test_arrowing_past_the_built_rows_adds_more(app):
+    app.entries = daily_entries(150)
+    view = EntryListView(app)
+    view.build()
+    for _ in range(PAGE_ROWS + 5):
+        view.move(1)
+    assert view.selected == PAGE_ROWS + 5
+    assert len(view.entry_rows) > view.selected
+    assert view.entry_rows[view.selected].control.border.left.color == app.tokens.theme.ink
+
+
+def test_a_sync_status_change_leaves_the_rows_alone(app):
+    app.entries = daily_entries(10)
+    view = EntryListView(app)
+    view.build()
+    view.move(1)
+    rows = view.entry_rows
+    app.sync_status = "syncing"
+    view.on_sync()
+    assert view.entry_rows is rows
+    assert view.sync_line.value == "syncing"
+
+
+def test_new_entries_from_a_sync_keep_the_same_entry_selected(app):
+    app.entries = daily_entries(10)
+    view = EntryListView(app)
+    view.build()
+    view.move(2)
+    selected = view.shown[view.selected]
+    arrived = Entry.new("Brought in by sync.", at=app.entries[0].created + timedelta(hours=1))
+    app.entries = [arrived, *app.entries]
+    view.on_sync()
+    assert view.shown[view.selected] is selected
 
 
 def test_highlighted_marks_exactly_the_matches(app):

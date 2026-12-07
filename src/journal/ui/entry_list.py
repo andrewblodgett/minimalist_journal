@@ -2,11 +2,13 @@
 
 Keys: type to search after pressing / or Ctrl+F; arrows move through entries; Enter
 opens one; Escape clears the search, or goes back to a blank page.
+
+Rows are built a page at a time: the first page when the list opens or the search
+changes, and the next as you scroll or arrow toward the end. Building every row up
+front took over half a second per keystroke for ten years of entries.
 """
 
 from __future__ import annotations
-
-from itertools import groupby
 
 import flet as ft
 
@@ -18,6 +20,8 @@ from journal.ui.view import View
 
 SELECTED_BAR = 2  # px, the hairline that marks the selected entry
 CONTEXT_ROWS = 2  # entries kept in view above the selection when moving with the keys
+PAGE_ROWS = 60  # rows built at a time; several screens' worth
+SCROLL_REPORT_MS = 100  # how often the list reports scrolling, to know when to add rows
 
 
 class EntryListView(View):
@@ -26,7 +30,10 @@ class EntryListView(View):
         self.query = ""
         self.selected = 0
         self.search_focused = False
-        self.shown: list[Entry] = []
+        self.listed: list[Entry] | None = None  # the app's entries the rows were built from
+        self.shown: list[Entry] = []  # every match for the search, newest first
+        self.entry_rows: list[EntryRow] = []  # rows built so far, for the first matches
+        self.last_month: str | None = None  # heading of the last row built
 
     # --- building ---
 
@@ -61,7 +68,13 @@ class EntryListView(View):
             ],
             spacing=space(6),
         )
-        self.rows = ft.Column(spacing=0, scroll=ft.ScrollMode.AUTO, expand=True)
+        self.rows = ft.Column(
+            spacing=0,
+            scroll=ft.ScrollMode.AUTO,
+            expand=True,
+            on_scroll=self.on_scroll,
+            scroll_interval=SCROLL_REPORT_MS,
+        )
         self.summary = detail_text(tokens, "", color=tokens.theme.faint)
         self.sync_line = detail_text(tokens, self.app.sync_status, color=tokens.theme.faint)
         sync_control: ft.Control = self.sync_line
@@ -101,29 +114,48 @@ class EntryListView(View):
             expand=True,
         )
 
-    def refresh(self) -> None:
-        """Rebuild the rows for the current search."""
-        tokens: Tokens = self.app.tokens
-        self.shown = search(self.app.entries, self.query)
-        self.selected = min(self.selected, max(len(self.shown) - 1, 0))
-        self.entry_rows = [EntryRow(self, tokens, entry) for entry in self.shown]
+    def refresh(self, keep_selected: bool = False) -> None:
+        """Start the rows over for the current search. With `keep_selected`, the same
+        entry stays selected if it is still listed."""
+        previous = self.shown[self.selected].id if keep_selected and self.shown else None
+        self.listed = self.app.entries
+        self.shown = search(self.listed, self.query)
+        ids = [entry.id for entry in self.shown]
+        if previous in ids:
+            self.selected = ids.index(previous)
+        else:
+            self.selected = min(self.selected, max(len(self.shown) - 1, 0))
+
+        self.entry_rows = []
+        self.last_month = None
+        self.rows.controls = []
+        self.show_more(max(PAGE_ROWS, self.selected + 1 + CONTEXT_ROWS))
         if self.entry_rows:
             self.entry_rows[self.selected].set_selected(True)
-
-        controls: list[ft.Control] = []
-        rows = iter(self.entry_rows)
-        for month, entries in groupby(self.shown, key=lambda entry: month_heading(entry.created)):
-            controls.append(
-                ft.Container(
-                    ft.Text(month, style=tokens.body_style(tokens.theme.detail)),
-                    padding=ft.Padding.only(top=space(8), bottom=space(2)),
-                )
-            )
-            controls.extend(next(rows).control for _ in entries)
-        if not self.shown:
-            controls.append(self.empty_message(tokens))
-        self.rows.controls = controls
+        else:
+            self.rows.controls = [self.empty_message(self.app.tokens)]
         self.summary.value = self.summary_text()
+
+    def show_more(self, count: int = PAGE_ROWS) -> None:
+        """Build rows for the next `count` matches, continuing the current month."""
+        tokens: Tokens = self.app.tokens
+        added: list[ft.Control] = []
+        start = len(self.entry_rows)
+        for entry in self.shown[start : start + count]:
+            month = month_heading(entry.created)
+            if month != self.last_month:
+                added.append(self.heading(tokens, month))
+                self.last_month = month
+            row = EntryRow(self, tokens, entry)
+            self.entry_rows.append(row)
+            added.append(row.control)
+        self.rows.controls = [*self.rows.controls, *added]
+
+    def heading(self, tokens: Tokens, month: str) -> ft.Control:
+        return ft.Container(
+            ft.Text(month, style=tokens.body_style(tokens.theme.detail)),
+            padding=ft.Padding.only(top=space(8), bottom=space(2)),
+        )
 
     def empty_message(self, tokens: Tokens) -> ft.Control:
         if self.query:
@@ -162,11 +194,20 @@ class EntryListView(View):
     def set_search_focus(self, focused: bool) -> None:
         self.search_focused = focused
 
+    def on_scroll(self, event: ft.OnScrollEvent) -> None:
+        """Add the next page of rows when less than a screen of them is left below."""
+        near_the_end = event.pixels > event.max_scroll_extent - event.viewport_dimension
+        if near_the_end and len(self.entry_rows) < len(self.shown):
+            self.show_more()
+            self.app.page.update()
+
     def move(self, step: int) -> None:
         """Move the selection; only the two rows involved change."""
         if not self.shown:
             return
         target = min(max(self.selected + step, 0), len(self.shown) - 1)
+        if target + CONTEXT_ROWS >= len(self.entry_rows):
+            self.show_more()
         self.entry_rows[self.selected].set_selected(False)
         self.entry_rows[target].set_selected(True)
         self.selected = target
@@ -203,9 +244,11 @@ class EntryListView(View):
         return True
 
     def on_sync(self) -> None:
-        """Show the new sync status, and any entries the sync brought in."""
+        """Show the new sync status, and any entries the sync brought in. Most syncs
+        bring nothing, and then the rows (and the selection) are left alone."""
         self.sync_line.value = self.app.sync_status
-        self.refresh()
+        if self.app.entries is not self.listed:
+            self.refresh(keep_selected=True)
         self.app.page.update()
 
 

@@ -440,3 +440,12 @@ def configured_remote(config: Config) -> GitHubRemote | None:
     if not token:
         raise SyncError("No GitHub token is stored for sync. Set one with: journal sync-setup")
     return GitHubRemote(config.sync_repo, token, config.sync_branch)
+
+
+def sync_configured(root: Path, config: Config) -> SyncReport:
+    """Sync with this device's configured remote: the whole job, including reading the
+    token, which can wait on the keychain. The app runs this off the UI thread."""
+    remote = configured_remote(config)
+    if remote is None:
+        raise SyncError("Sync is not set up. Run: journal sync-setup owner/repository")
+    return sync_vault(root, remote)

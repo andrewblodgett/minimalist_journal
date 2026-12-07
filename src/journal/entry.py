@@ -6,6 +6,7 @@ import json
 import uuid
 from dataclasses import dataclass, field, replace
 from datetime import datetime
+from functools import cached_property
 
 from journal.text import word_count
 
@@ -34,8 +35,12 @@ class Entry:
     def edited(self, body: str, at: datetime | None = None) -> Entry:
         return replace(self, body=body, modified=at or now_local())
 
-    @property
+    @cached_property
     def words(self) -> int:
+        # Counted once per entry: the list's summary line sums this over every entry on
+        # each search keystroke. (cached_property stores the count in the instance's
+        # __dict__ directly, so it works on a frozen dataclass; `edited` and `replace`
+        # build a new instance, which counts afresh.)
         return word_count(self.body)
 
     def to_json(self) -> bytes:

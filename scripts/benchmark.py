@@ -29,6 +29,7 @@ from journal.ui.style import build_tokens
 from journal.vault import Vault
 
 DEFAULT_SIZES = (247, 3650)
+WARM_UP_SIZE = 20
 WORDS_PER_ENTRY = 210
 PASSPHRASE = "benchmark passphrase"
 _VOCABULARY_TEXT = """
@@ -122,6 +123,7 @@ def import_time_ms() -> float:
 def main() -> None:
     sizes = [int(arg) for arg in sys.argv[1:]] or list(DEFAULT_SIZES)
     print(f"{'importing the app module':<36}{import_time_ms():>10.0f} ms")
+    benchmark(WARM_UP_SIZE)  # first-use costs (fonts, Flet classes) would skew the first size
     for count in sizes:
         print(f"\n{count:,} entries")
         for name, ms in benchmark(count):

@@ -1,12 +1,14 @@
 """Asking for the passphrase: to read entries, or to create the journal on first run.
 
 Deriving the key takes about a tenth of a second (Argon2id is slow on purpose), so it
-runs off the UI thread.
+runs off the UI thread, as does every keychain call (a locked keyring waits for its own
+unlock prompt).
 """
 
 from __future__ import annotations
 
 import asyncio
+import logging
 from collections.abc import Callable
 
 import flet as ft
@@ -18,6 +20,8 @@ from journal.ui.view import View
 from journal.vault import Vault
 
 MIN_PASSPHRASE_LENGTH = 8
+
+logger = logging.getLogger(__name__)
 
 
 def passphrase_field(tokens: Tokens, hint: str, on_submit, autofocus=False) -> ft.TextField:
@@ -44,8 +48,9 @@ class RememberToggle:
 
     def __init__(self, tokens: Tokens, default: bool = True):
         self.tokens = tokens
-        self.value = default and keychain.available()
-        self.control = ft.Row(spacing=space(3), visible=keychain.available())
+        available = keychain.available()
+        self.value = default and available
+        self.control = ft.Row(spacing=space(3), visible=available)
         self.render()
 
     def render(self) -> None:
@@ -109,8 +114,14 @@ class UnlockView(View):
             self.app.page.update()
             await self.field.focus()
             return
+        except Exception as error:  # a damaged vault.json, for one
+            logger.exception("unlocking failed")
+            self.busy = False
+            self.message.value = f"This journal could not be unlocked: {error}"
+            self.app.page.update()
+            return
         if self.remember.value:
-            keychain.remember_seed(vault.fingerprint, unlocked.seed)
+            await asyncio.to_thread(keychain.remember_seed, vault.fingerprint, unlocked.seed)
         self.message.value = "Reading entries"
         self.app.page.update()
         await self.app.finish_unlock(unlocked, self.then)
@@ -142,7 +153,7 @@ class CreateView(View):
         return centered(
             tokens,
             ft.Text("A new journal", style=tokens.body_style()),
-            ft.Text(advice, style=tokens.body_style(tokens.theme.detail), size=tokens.small_size),
+            ft.Text(advice, style=tokens.small_style(tokens.theme.detail)),
             self.first,
             self.second,
             self.remember.control,
@@ -165,9 +176,16 @@ class CreateView(View):
             self.busy = True
             self.message.value = "Creating"
             self.app.page.update()
-            unlocked = await asyncio.to_thread(Vault.create, self.app.root, passphrase)
+            try:
+                unlocked = await asyncio.to_thread(Vault.create, self.app.root, passphrase)
+            except Exception as error:  # a folder that cannot be written, for one
+                logger.exception("creating the journal failed")
+                self.busy = False
+                self.message.value = f"The journal could not be created: {error}"
+                self.app.page.update()
+                return
             if self.remember.value:
-                keychain.remember_seed(unlocked.fingerprint, unlocked.seed)
+                await asyncio.to_thread(keychain.remember_seed, unlocked.fingerprint, unlocked.seed)
             self.app.vault = unlocked
             self.app.unlocked = unlocked
             self.app.show_editor()
@@ -185,3 +203,30 @@ class MessageView(View):
     def build(self) -> ft.Control:
         tokens: Tokens = self.app.tokens
         return centered(tokens, detail_text(tokens, self.message))
+
+
+class FetchingView(MessageView):
+    """A new computer fetching the journal on first launch. If the fetch fails, it says
+    why (offline, a bad token) and offers to try again; once it succeeds, the app moves
+    on to the editor."""
+
+    def __init__(self, app):
+        super().__init__(app, "Fetching your journal from GitHub")
+
+    def build(self) -> ft.Control:
+        tokens: Tokens = self.app.tokens
+        self.status = detail_text(tokens, "", color=tokens.theme.faint)
+        self.retry = label(tokens, "try again", self.try_again)
+        self.show_status()
+        return centered(tokens, detail_text(tokens, self.message), self.status, self.retry)
+
+    def show_status(self) -> None:
+        self.status.value = self.app.sync_status
+        self.retry.visible = not self.app.syncing
+
+    def try_again(self) -> None:
+        self.app.page.run_task(self.app.sync_now)
+
+    def on_sync(self) -> None:
+        self.show_status()
+        self.app.page.update()

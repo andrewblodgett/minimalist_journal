@@ -3,45 +3,57 @@
 On Linux this is the Secret Service (GNOME Keyring or KWallet). When no keychain is
 available, every function here quietly does nothing and the app asks for the
 passphrase instead.
+
+The `keyring` package is imported on first use rather than at startup: it takes about
+50 ms to import, and the blank page the app opens to never needs it.
 """
 
 from __future__ import annotations
 
 import base64
 import contextlib
-
-import keyring
-from keyring.errors import KeyringError
+from types import ModuleType
 
 SERVICE = "minimalist-journal"
 
 
+def _keyring() -> ModuleType:
+    import keyring
+    import keyring.errors
+
+    return keyring
+
+
 def available() -> bool:
+    keyring = _keyring()
     try:
         backend = keyring.get_keyring()
-    except KeyringError:
+    except keyring.errors.KeyringError:
         return False
     # keyring falls back to a "fail" backend (priority 0) when nothing usable exists.
     return getattr(backend, "priority", 0) > 0
 
 
 def _set(account: str, secret: str) -> bool:
+    keyring = _keyring()
     try:
         keyring.set_password(SERVICE, account, secret)
         return True
-    except KeyringError:
+    except keyring.errors.KeyringError:
         return False
 
 
 def _get(account: str) -> str | None:
+    keyring = _keyring()
     try:
         return keyring.get_password(SERVICE, account)
-    except KeyringError:
+    except keyring.errors.KeyringError:
         return None
 
 
 def _delete(account: str) -> None:
-    with contextlib.suppress(KeyringError):
+    keyring = _keyring()
+    with contextlib.suppress(keyring.errors.KeyringError):
         keyring.delete_password(SERVICE, account)
 
 

@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import logging
 from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
@@ -24,7 +25,6 @@ from journal.entry import Entry, now_local
 from journal.fonts import Font, available_fonts, flet_font_map, prepare_assets
 from journal.prompts import load_prompts
 from journal.settings import SETTINGS_FILE, load_settings, save_settings
-from journal.sync import Offline, SyncError, configured_remote, sync_vault
 from journal.ui.style import build_tokens, flet_theme
 from journal.ui.view import View
 from journal.vault import HEADER_FILE, UnlockedVault, Vault
@@ -32,6 +32,9 @@ from journal.vault import HEADER_FILE, UnlockedVault, Vault
 APP_TITLE = "Journal"
 SYNC_EVERY_S = 15 * 60
 SYNC_ON_CLOSE_LIMIT_S = 8
+SYNC_WAIT_POLL_S = 0.1
+
+logger = logging.getLogger(__name__)
 
 
 class JournalApp:
@@ -50,11 +53,18 @@ class JournalApp:
         self.view: View | None = None
         self.sync_status = ""  # shown quietly in the entry list
         self.syncing = False
-        self.unsynced_changes = False
+        # Counting saves, rather than keeping a flag, means a save made while a sync is
+        # running still counts as unsynced once that sync finishes.
+        self.saves_made = 0
+        self.saves_synced = 0
 
     @property
     def sync_enabled(self) -> bool:
         return bool(self.config.sync_repo)
+
+    @property
+    def unsynced_changes(self) -> bool:
+        return self.saves_made != self.saves_synced
 
     # --- starting ---
 
@@ -72,13 +82,13 @@ class JournalApp:
         self.apply_tokens()
 
         from journal.ui.editor import EditorView
-        from journal.ui.unlock import CreateView, MessageView
+        from journal.ui.unlock import CreateView, FetchingView
 
         if self.vault is not None:
             self.show(EditorView(self))
         elif self.sync_enabled:
             # A new computer: fetch the journal instead of offering to start a new one.
-            self.show(MessageView(self, "Fetching your journal from GitHub"))
+            self.show(FetchingView(self))
         else:
             self.show(CreateView(self))
         if self.sync_enabled:
@@ -136,15 +146,23 @@ class JournalApp:
         after asking for the passphrase."""
         if self.unlocked is not None:
             then()
-            return
-        assert self.vault is not None
-        seed = keychain.recall_seed(self.vault.fingerprint)
+        else:
+            self.page.run_task(self.unlock_then, then)
+
+    async def unlock_then(self, then: Callable[[], None]) -> None:
+        """Try the key remembered in the keychain, else ask for the passphrase. The
+        keychain is read off the UI thread: a locked keyring waits for its own prompt."""
+        vault = self.vault
+        assert vault is not None
+        seed = await asyncio.to_thread(keychain.recall_seed, vault.fingerprint)
         if seed is not None:
             try:
-                self.page.run_task(self.finish_unlock, self.vault.unlock_with_seed(seed), then)
-                return
+                unlocked = vault.unlock_with_seed(seed)
             except WrongPassphrase:
-                keychain.forget_seed(self.vault.fingerprint)
+                await asyncio.to_thread(keychain.forget_seed, vault.fingerprint)
+            else:
+                await self.finish_unlock(unlocked, then)
+                return
 
         from journal.ui.unlock import UnlockView
 
@@ -166,7 +184,7 @@ class JournalApp:
 
     def entry_saved(self, entry: Entry) -> None:
         """Keep the in-memory list in step with what the editor wrote."""
-        self.unsynced_changes = True
+        self.saves_made += 1
         if self.unlocked is None:
             return
         others = [existing for existing in self.entries if existing.id != entry.id]
@@ -178,7 +196,7 @@ class JournalApp:
         self.settings = replace(self.settings, **changes).clamped()
         if self.root.exists():
             save_settings(self.root, self.settings)
-            self.unsynced_changes = True
+            self.saves_made += 1
         self.rebuild_appearance()
 
     def rebuild_appearance(self) -> None:
@@ -191,35 +209,50 @@ class JournalApp:
     # --- sync ---
 
     async def sync_now(self) -> None:
+        from journal.sync import Offline, SyncError, sync_configured
+
         if not self.sync_enabled or self.syncing:
             return
         self.syncing = True
+        saves_included = self.saves_made
         self.set_sync_status("syncing")
+        report = None
         try:
-            remote = configured_remote(self.config)
-            report = await asyncio.to_thread(sync_vault, self.root, remote)
+            report = await asyncio.to_thread(sync_configured, self.root, self.config)
         except Offline:
-            self.set_sync_status("offline")
+            status = "offline"
         except SyncError as error:
-            self.set_sync_status(f"sync failed: {error}")
+            status = f"sync failed: {error}"
+        except Exception:
+            logger.exception("sync failed unexpectedly")
+            status = "sync failed (details in the log)"
         else:
-            self.unsynced_changes = False
-            self.set_sync_status(f"synced {clock_time(now_local())}")
-            await self.take_in_sync(report.downloaded, report.changed_entries_here)
+            status = f"synced {clock_time(now_local())}"
+            self.saves_synced = saves_included
         finally:
             self.syncing = False
+        self.set_sync_status(status)
+        if report is not None:
+            await self.take_in_sync(report.downloaded, report.changed_entries_here)
+
+    async def sync_before_closing(self) -> None:
+        """Let a sync already running finish, then send whatever it did not include."""
+        while self.syncing:
+            await asyncio.sleep(SYNC_WAIT_POLL_S)
+        if self.unsynced_changes:
+            await self.sync_now()
 
     async def take_in_sync(self, downloaded: list[str], entries_changed: bool) -> None:
         """Refresh whatever a sync changed underneath the app."""
         from journal.ui.editor import EditorView
-        from journal.ui.unlock import CreateView, MessageView
+        from journal.ui.unlock import CreateView, FetchingView
 
         if (HEADER_FILE in downloaded or self.vault is None) and Vault.exists(self.root):
             fresh = Vault.open(self.root)
             self.vault = fresh
             if self.unlocked is not None:  # a new passphrase set elsewhere; same key
                 self.unlocked = fresh.unlock_with_seed(self.unlocked.seed)
-        if isinstance(self.view, MessageView):
+        if isinstance(self.view, FetchingView):
             self.show(EditorView(self) if self.vault else CreateView(self))
         if SETTINGS_FILE in downloaded:
             self.settings = load_settings(self.root)
@@ -262,10 +295,10 @@ class JournalApp:
     async def quit(self) -> None:
         if self.view is not None:
             self.view.leave()
-        if self.unsynced_changes:
+        if self.sync_enabled and (self.unsynced_changes or self.syncing):
             # One last try to send today's writing, without holding the window open long.
             with contextlib.suppress(TimeoutError):
-                await asyncio.wait_for(self.sync_now(), SYNC_ON_CLOSE_LIMIT_S)
+                await asyncio.wait_for(self.sync_before_closing(), SYNC_ON_CLOSE_LIMIT_S)
         await self.page.window.destroy()
 
 
