@@ -1,0 +1,17 @@
+# Shows today's writing prompt as a desktop notification, unless you have already
+# written today. Started once a day by journal-remind.timer.
+#
+# Install (as your user, not root):
+#   cp journal-remind.service journal-remind.timer ~/.config/systemd/user/
+#   systemctl --user daemon-reload
+#   systemctl --user enable --now journal-remind.timer
+#
+# This assumes `journal` was installed with `uv tool install`, which puts it in
+# ~/.local/bin. If yours is elsewhere, change the path below (`which journal`).
+
+[Unit]
+Description=Remind me to write in my journal
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/journal remind

@@ -258,3 +258,54 @@ def test_backup_needs_no_passphrase(tmp_path):
     assert code == 0
     assert "still encrypted" in console.text
     assert list((tmp_path / "backups").glob("journal-backup-*.zip"))
+
+
+# --- stats and reminders ---
+
+
+def test_stats_prints_totals_and_words(tmp_path):
+    from journal.entry import Entry
+
+    root = tmp_path / "vault"
+    make_vault(root)
+    vault = Vault.open(root)
+    vault.save(Entry.new("The heron by the river. The river again."))
+    vault.save(Entry.new("A heron, still."))
+
+    code, console = run(root, "stats", secrets=[PASSPHRASE], answers=[False])
+    assert code == 0
+    assert "2 entries, 11 words, written on 1 day" in console.text
+    assert "Streak: 1 day now" in console.text
+    assert "Most used words" in console.text
+    lines = console.output
+    first_word = lines[lines.index("Most used words") + 1].split()
+    assert first_word[0] in {"heron", "river"} and first_word[1] == "2"
+
+
+def test_remind_shows_the_prompt_until_something_is_written(tmp_path, monkeypatch):
+    from journal.entry import Entry
+
+    sent = []
+    monkeypatch.setattr(cli, "send_notification", lambda title, body: sent.append(body) or True)
+    root = tmp_path / "vault"
+    make_vault(root)
+
+    code, _ = run(root, "remind")
+    assert code == 0 and len(sent) == 1 and sent[0]
+
+    Vault.open(root).save(Entry.new("written today"))
+    code, console = run(root, "remind")
+    assert code == 0 and len(sent) == 1
+    assert "Already written today" in console.text
+
+    code, _ = run(root, "remind", "--always")
+    assert len(sent) == 2
+
+
+def test_remind_without_notifications_prints_the_prompt(tmp_path, monkeypatch):
+    monkeypatch.setattr(cli, "send_notification", lambda title, body: False)
+    root = tmp_path / "vault"
+    make_vault(root)
+    code, console = run(root, "remind")
+    assert code == 1
+    assert "notify-send" in console.text

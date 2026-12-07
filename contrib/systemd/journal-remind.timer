@@ -1,0 +1,13 @@
+# When the reminder fires. Change OnCalendar to the time you want, e.g. 08:30 or
+# Mon..Fri 21:00, then run `systemctl --user daemon-reload`.
+
+[Unit]
+Description=Daily journal reminder
+
+[Timer]
+OnCalendar=*-*-* 21:00
+# If the computer was off at 21:00, do not remind as soon as it starts.
+Persistent=false
+
+[Install]
+WantedBy=timers.target

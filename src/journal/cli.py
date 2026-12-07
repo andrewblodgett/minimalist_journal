@@ -5,15 +5,20 @@ from __future__ import annotations
 
 import argparse
 import getpass
+import shutil
+import subprocess
 import sys
 from collections.abc import Sequence
+from datetime import date, datetime
 from pathlib import Path
 
 from journal import crypto, keychain
 from journal.config import Config, config_path, load_config, save_config, user_fonts_dir
-from journal.entry import Entry
+from journal.entry import Entry, now_local
 from journal.export import backup_zip, export_markdown
 from journal.legacy import fingerprint, scan_legacy
+from journal.prompts import load_prompts, prompt_for
+from journal.stats import Report, report
 from journal.sync import TOKEN_ENV, GitHubRemote, SyncError, configured_remote, sync_vault
 from journal.vault import UnlockedVault, Vault, VaultError
 
@@ -283,6 +288,93 @@ def cmd_backup(root: Path, folder: Path, console: Console) -> int:
     return 0
 
 
+def cmd_stats(root: Path, console: Console, words: int) -> int:
+    vault = unlock(open_vault(root), console)
+    result = report(vault.load_all().entries, now_local())
+    for line in stats_lines(result, words):
+        console.say(line)
+    return 0
+
+
+def stats_lines(result: Report, words: int) -> list[str]:
+    """A plain-text summary of the numbers view, for the terminal."""
+    totals, streaks = result.totals, result.streaks
+    if totals.entries == 0:
+        return ["No entries yet, so nothing to count."]
+    lines = [
+        f"{count(totals.entries, 'entry', 'entries')}, {count(totals.words, 'word')}, "
+        f"written on {count(totals.days_written, 'day')}",
+        f"Streak: {count(streaks.current, 'day')} now, {streaks.longest:,} at most",
+        f"Typical entry: {count(round(totals.median_words), 'word')} "
+        f"(median; the mean is {totals.mean_words:,.0f})",
+    ]
+    top = result.top_words[:words]
+    if top:
+        width = max(len(stat.word) for stat in top)
+        lines += ["", "Most used words"]
+        lines += [f"  {stat.word:<{width}}  {stat.count:>7,}" for stat in top]
+    vocab = result.vocabulary
+    rows = [
+        ("different words", f"{vocab.distinct:,}"),
+        ("different per word written", f"{vocab.type_token_ratio:.3f}"),
+        ("used only once", f"{vocab.hapax:,} ({vocab.hapax_share:.0%} of different words)"),
+    ]
+    if result.zipf is not None:
+        rows.append(
+            ("Zipf exponent s", f"{result.zipf.exponent:.2f} (R\u00b2 {result.zipf.r_squared:.3f})")
+        )
+    if result.heaps is not None:
+        heaps = result.heaps
+        rows.append(
+            (
+                "Heaps exponent b",
+                f"{heaps.beta:.2f}, K {heaps.k:.1f} (R\u00b2 {heaps.r_squared:.3f})",
+            )
+        )
+    width = max(len(name) for name, _ in rows)
+    lines += ["", "Vocabulary"]
+    lines += [f"  {name:<{width}}  {value}" for name, value in rows]
+    return lines
+
+
+def count(number: int, noun: str, plural: str | None = None) -> str:
+    """1 day, 2 days, 1,204 words"""
+    return f"{number:,} {noun if number == 1 else plural or noun + 's'}"
+
+
+def cmd_remind(root: Path, console: Console, always: bool, today: date | None = None) -> int:
+    """Show today's prompt as a desktop notification, unless something was already
+    saved today. Meant to run from a daily timer (see contrib/systemd)."""
+    vault = open_vault(root)
+    today = today or date.today()
+    if not always and saved_on(vault, today):
+        console.say("Already written today; no reminder.")
+        return 0
+    prompt = prompt_for(today, load_prompts(root))
+    if not send_notification("Time to write", prompt):
+        console.say(f"Could not show a notification (is notify-send installed?)\n{prompt}")
+        return 1
+    return 0
+
+
+def saved_on(vault: Vault, day: date) -> bool:
+    """Whether any entry file was saved on `day`. File times need no key, so this works
+    while the journal is locked. (An entry synced in that day counts too.)"""
+    return any(
+        datetime.fromtimestamp(path.stat().st_mtime).date() == day for path in vault.entry_paths()
+    )
+
+
+def send_notification(title: str, body: str) -> bool:
+    command = shutil.which("notify-send")
+    if command is None:
+        return False
+    result = subprocess.run(
+        [command, "--app-name=Journal", title, body], check=False, capture_output=True
+    )
+    return result.returncode == 0
+
+
 def cmd_where(root: Path, console: Console) -> int:
     console.say(f"journal     {root}")
     console.say(f"config      {config_path()}")
@@ -318,6 +410,12 @@ def build_parser() -> argparse.ArgumentParser:
     export.add_argument("folder", type=Path)
     backup = commands.add_parser("backup", help="zip the encrypted journal into a folder")
     backup.add_argument("folder", type=Path)
+    stats = commands.add_parser("stats", help="print your numbers")
+    stats.add_argument("--words", type=int, default=15, help="how many top words to list")
+    remind = commands.add_parser(
+        "remind", help="show today's prompt as a notification, unless you have written"
+    )
+    remind.add_argument("--always", action="store_true", help="remind even if you have written")
     commands.add_parser("where", help="show where the journal and settings are stored")
     return parser
 
@@ -344,6 +442,8 @@ def main(argv: Sequence[str] | None = None, console: Console | None = None) -> i
         "sync": lambda: cmd_sync(root, config, console),
         "export": lambda: cmd_export(root, args.folder.expanduser(), console),
         "backup": lambda: cmd_backup(root, args.folder.expanduser(), console),
+        "stats": lambda: cmd_stats(root, console, args.words),
+        "remind": lambda: cmd_remind(root, console, args.always),
         "where": lambda: cmd_where(root, console),
     }
     try:
