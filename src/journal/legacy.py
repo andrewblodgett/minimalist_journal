@@ -41,15 +41,25 @@ class LegacyEntry:
 
     @property
     def fingerprint(self) -> str:
-        """Identifies the same entry found twice (e.g. a .txt original and its .json copy)."""
-        minute = self.created.strftime("%Y-%m-%d %H:%M")
-        return hashlib.sha256(f"{minute}\n{self.body.strip()}".encode()).hexdigest()
+        return fingerprint(self.created, self.body)
+
+
+def fingerprint(created: datetime, body: str) -> str:
+    """Identifies the same entry found twice: a .txt original and its .json copy, or an
+    old entry that an earlier import already brought into the new journal."""
+    minute = created.strftime("%Y-%m-%d %H:%M")
+    return hashlib.sha256(f"{minute}\n{body.strip()}".encode()).hexdigest()
 
 
 @dataclass
 class LegacyScan:
     entries: list[LegacyEntry] = field(default_factory=list)
+    duplicates: list[Path] = field(default_factory=list)  # read fine, same as an entry above
     failed: list[Path] = field(default_factory=list)  # unreadable files, left untouched
+
+    @property
+    def readable_files(self) -> list[Path]:
+        return [entry.source for entry in self.entries] + self.duplicates
 
 
 def legacy_fernet_key(password: str, salt: bytes) -> bytes:
@@ -112,7 +122,9 @@ def scan_legacy(folders: list[Path], password: str | None) -> LegacyScan:
                 continue
             created, body = parse_legacy_text(text, fallback)
             entry = LegacyEntry(path, created, body)
-            if entry.fingerprint not in seen:
+            if entry.fingerprint in seen:
+                scan.duplicates.append(path)
+            else:
                 seen.add(entry.fingerprint)
                 scan.entries.append(entry)
     scan.entries.sort(key=lambda entry: entry.created)

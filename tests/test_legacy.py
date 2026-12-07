@@ -1,30 +1,7 @@
 """The importer is tested against files produced exactly the way version 1 wrote them."""
 
-import json
-import os
-
-from cryptography.fernet import Fernet
-
-from journal.legacy import (
-    date_from_filename,
-    legacy_fernet_key,
-    parse_legacy_text,
-    scan_legacy,
-)
-
-OLD_PASSWORD = "an old password"
-
-
-def write_v1_entry(folder, name, text, password=OLD_PASSWORD):
-    """Mirror of version 1's encrypt_text() + JournalEntry.save()."""
-    salt = os.urandom(16)
-    token = Fernet(legacy_fernet_key(password, salt)).encrypt(text.encode())
-    path = folder / name
-    path.write_text(json.dumps({"salt": salt.hex(), "data": token.decode()}))
-    return path
-
-
-V1_TEXT = "Date: 2025-11-16 14:05:33\nLocation: Somewhere, Some County\n\nFirst line.\nSecond line."
+from journal.legacy import date_from_filename, parse_legacy_text, scan_legacy
+from v1_files import OLD_PASSWORD, V1_TEXT, write_v1_entry
 
 
 def test_parse_header_drops_location():
@@ -66,6 +43,11 @@ def test_plaintext_original_and_encrypted_copy_are_one_entry(tmp_path):
     write_v1_entry(new, "entry_2025-11-16_14-05.json", V1_TEXT)
     scan = scan_legacy([old, new], OLD_PASSWORD)
     assert len(scan.entries) == 1
+    assert len(scan.duplicates) == 1
+    assert sorted(path.name for path in scan.readable_files) == [
+        "entry_2025-11-16_14-05.json",
+        "entry_2025-11-16_14-05.txt",
+    ]
 
 
 def test_entries_come_back_oldest_first(tmp_path):

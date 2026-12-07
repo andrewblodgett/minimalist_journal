@@ -1,0 +1,273 @@
+"""The `journal` command. With no arguments it opens the app; the subcommands cover setup
+and the occasional admin task that is clearer in a terminal than behind a button."""
+
+from __future__ import annotations
+
+import argparse
+import getpass
+import sys
+from collections.abc import Sequence
+from pathlib import Path
+
+from journal import crypto, keychain
+from journal.config import config_path, load_config, user_fonts_dir
+from journal.entry import Entry
+from journal.legacy import fingerprint, scan_legacy
+from journal.vault import UnlockedVault, Vault, VaultError
+
+MIN_PASSPHRASE_LENGTH = 8
+RECOMMENDED_PASSPHRASE_LENGTH = 20
+UNLOCK_ATTEMPTS = 3
+
+
+class Console:
+    """Terminal input and output. Tests swap in a scripted version."""
+
+    def say(self, text: str = "") -> None:
+        print(text)
+
+    def secret(self, prompt: str) -> str:
+        return getpass.getpass(prompt)
+
+    def confirm(self, question: str) -> bool:
+        return input(f"{question} [y/N] ").strip().lower() in {"y", "yes"}
+
+
+class CommandError(Exception):
+    """A problem to report in one line, without a traceback."""
+
+
+# --- shared steps ---
+
+
+def open_vault(root: Path) -> Vault:
+    if not Vault.exists(root):
+        raise CommandError(f"There is no journal at {root} yet. Create one with: journal init")
+    try:
+        return Vault.open(root)
+    except VaultError as error:
+        raise CommandError(str(error)) from error
+
+
+def ask_new_passphrase(console: Console) -> str:
+    console.say(
+        "Choose a passphrase. Six or more random words is strong and easy to type;\n"
+        "if you forget it, the journal cannot be recovered."
+    )
+    while True:
+        first = console.secret("New passphrase: ")
+        if len(first) < MIN_PASSPHRASE_LENGTH:
+            console.say(f"Use at least {MIN_PASSPHRASE_LENGTH} characters.")
+            continue
+        if len(first) < RECOMMENDED_PASSPHRASE_LENGTH and not console.confirm(
+            "That is short enough to be guessed by someone who copies your journal. Use it anyway?"
+        ):
+            continue
+        if console.secret("Same passphrase again: ") == first:
+            return first
+        console.say("Those did not match. Try again.")
+
+
+def unlock(vault: Vault, console: Console, use_keychain: bool = True) -> UnlockedVault:
+    if use_keychain:
+        seed = keychain.recall_seed(vault.fingerprint)
+        if seed is not None:
+            try:
+                return vault.unlock_with_seed(seed)
+            except crypto.WrongPassphrase:
+                keychain.forget_seed(vault.fingerprint)
+    for _ in range(UNLOCK_ATTEMPTS):
+        try:
+            return vault.unlock(console.secret("Passphrase: "))
+        except crypto.WrongPassphrase:
+            console.say("That passphrase does not open this journal.")
+    raise CommandError("Not unlocked.")
+
+
+def offer_to_remember(vault: UnlockedVault, console: Console) -> None:
+    if keychain.available() and console.confirm(
+        "Remember the key in this computer's keychain, so reading needs no passphrase?"
+    ):
+        if keychain.remember_seed(vault.fingerprint, vault.seed):
+            console.say("Remembered. `journal forget-key` undoes this.")
+        else:
+            console.say("The keychain refused; you will be asked for the passphrase instead.")
+
+
+# --- commands ---
+
+
+def cmd_init(root: Path, console: Console) -> int:
+    if Vault.exists(root):
+        raise CommandError(f"A journal already exists at {root}.")
+    vault = Vault.create(root, ask_new_passphrase(console))
+    console.say(f"Created a journal at {root}.")
+    offer_to_remember(vault, console)
+    return 0
+
+
+def cmd_import_legacy(root: Path, folders: list[Path], console: Console) -> int:
+    """Bring entries from the first version of the app into this journal.
+
+    Every imported entry is decrypted again and compared with the original before
+    anything is reported as done, and originals are deleted only after that check.
+    """
+    for folder in folders:
+        if not folder.is_dir():
+            raise CommandError(f"{folder} is not a folder.")
+    vault = unlock(open_vault(root), console)
+
+    has_encrypted = any(path.suffix == ".json" for folder in folders for path in folder.iterdir())
+    password = console.secret("Old journal password: ") if has_encrypted else None
+    scan = scan_legacy(folders, password)
+    if has_encrypted and not scan.entries and scan.failed:
+        raise CommandError("The old password did not open any entry. Nothing was imported.")
+
+    current = vault.load_all()
+    if current.unreadable:
+        raise CommandError(
+            f"{len(current.unreadable)} entries in the journal cannot be read; "
+            "fix that before importing (they are listed by `journal check`)."
+        )
+    already_there = {fingerprint(entry.created, entry.body) for entry in current.entries}
+    to_import = [old for old in scan.entries if old.fingerprint not in already_there]
+
+    imported = []
+    for old in to_import:
+        entry = Entry.new(body=old.body, at=old.created)
+        vault.save(entry)
+        imported.append((old, entry))
+
+    mismatched = [
+        old.source
+        for old, entry in imported
+        if (copy := vault.load(entry.id)).body != old.body or copy.created != old.created
+    ]
+    if mismatched:
+        raise CommandError(
+            "These entries did not read back correctly; the originals are untouched:\n"
+            + "\n".join(f"  {path}" for path in mismatched)
+        )
+
+    skipped = len(scan.entries) - len(to_import)
+    console.say(f"Imported {len(imported)} entries and checked each one.")
+    if skipped:
+        console.say(f"{skipped} were already in the journal.")
+    if scan.duplicates:
+        console.say(f"{len(scan.duplicates)} files were copies of another old entry.")
+    if scan.failed:
+        console.say(f"{len(scan.failed)} files could not be read and were left alone:")
+        for path in scan.failed:
+            console.say(f"  {path}")
+
+    offer_to_delete_originals(scan.readable_files, console)
+    return 0
+
+
+def offer_to_delete_originals(paths: list[Path], console: Console) -> None:
+    if not paths:
+        return
+    plaintext = [path for path in paths if path.suffix == ".txt"]
+    console.say()
+    console.say(
+        f"The {len(paths)} original files are now in the new journal. The old encrypted files "
+        "use a password that was published, so they are best deleted."
+    )
+    if plaintext:
+        console.say(
+            f"{len(plaintext)} of them are unencrypted .txt files. Deleting a file on an SSD "
+            "does not guarantee the data is gone, so full-disk encryption is the real protection."
+        )
+    if console.confirm(f"Delete the {len(paths)} original files now?"):
+        for path in paths:
+            path.unlink(missing_ok=True)
+        console.say("Deleted.")
+    else:
+        console.say("Kept. They can be deleted by hand at any time.")
+
+
+def cmd_change_passphrase(root: Path, console: Console) -> int:
+    vault = unlock(open_vault(root), console, use_keychain=False)
+    vault.change_passphrase(ask_new_passphrase(console))
+    console.say("Changed. Other devices pick up the new passphrase when they next sync.")
+    return 0
+
+
+def cmd_forget_key(root: Path, console: Console) -> int:
+    keychain.forget_seed(open_vault(root).fingerprint)
+    console.say("This computer no longer remembers the key; reading will ask for the passphrase.")
+    return 0
+
+
+def cmd_check(root: Path, console: Console) -> int:
+    """Decrypt every entry and report any that fail, without changing anything."""
+    vault = unlock(open_vault(root), console)
+    result = vault.load_all()
+    console.say(f"{len(result.entries)} entries read correctly.")
+    for path in result.unreadable:
+        console.say(f"  cannot read {path}")
+    return 1 if result.unreadable else 0
+
+
+def cmd_where(root: Path, console: Console) -> int:
+    console.say(f"journal     {root}")
+    console.say(f"config      {config_path()}")
+    console.say(f"your fonts  {user_fonts_dir()}")
+    return 0
+
+
+# --- entry point ---
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="journal", description="A private, minimal journal. Run with no command to write."
+    )
+    parser.add_argument("--vault", type=Path, help="use the journal in this folder")
+    parser.add_argument(
+        "--web", action="store_true", help="open the app in a browser tab instead of a window"
+    )
+    commands = parser.add_subparsers(dest="command", metavar="command")
+    commands.add_parser("init", help="create a new journal")
+    importer = commands.add_parser(
+        "import-legacy", help="import entries from the first version of the app"
+    )
+    importer.add_argument("folders", nargs="+", type=Path, help="folders of old entries")
+    commands.add_parser("change-passphrase", help="choose a new passphrase")
+    commands.add_parser("forget-key", help="stop remembering the key on this computer")
+    commands.add_parser("check", help="decrypt every entry and report any that fail")
+    commands.add_parser("where", help="show where the journal and settings are stored")
+    return parser
+
+
+def main(argv: Sequence[str] | None = None, console: Console | None = None) -> int:
+    args = build_parser().parse_args(argv)
+    console = console or Console()
+    root = args.vault.expanduser() if args.vault else load_config().vault_root
+
+    if args.command is None:
+        from journal.ui.app import run  # Flet loads only when the window is wanted
+
+        run(root, web=args.web)
+        return 0
+
+    handlers = {
+        "init": lambda: cmd_init(root, console),
+        "import-legacy": lambda: cmd_import_legacy(root, args.folders, console),
+        "change-passphrase": lambda: cmd_change_passphrase(root, console),
+        "forget-key": lambda: cmd_forget_key(root, console),
+        "check": lambda: cmd_check(root, console),
+        "where": lambda: cmd_where(root, console),
+    }
+    try:
+        return handlers[args.command]()
+    except CommandError as error:
+        console.say(str(error))
+        return 1
+    except (KeyboardInterrupt, EOFError):
+        console.say()
+        return 130
+
+
+if __name__ == "__main__":
+    sys.exit(main())
