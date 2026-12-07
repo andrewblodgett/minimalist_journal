@@ -13,7 +13,7 @@ import flet as ft
 from journal.dates import clock_time, day_name, month_heading
 from journal.entry import Entry
 from journal.search import search, snippet
-from journal.ui.style import FADE_MS, Tokens, detail_text, label, space
+from journal.ui.style import FADE_MS, Tokens, detail_text, label, space, tip
 from journal.ui.view import View
 
 SELECTED_BAR = 2  # px, the hairline that marks the selected entry
@@ -64,6 +64,15 @@ class EntryListView(View):
         self.rows = ft.Column(spacing=0, scroll=ft.ScrollMode.AUTO, expand=True)
         self.summary = detail_text(tokens, "", color=tokens.theme.faint)
         self.sync_line = detail_text(tokens, self.app.sync_status, color=tokens.theme.faint)
+        sync_control: ft.Control = self.sync_line
+        if self.app.sync_enabled:
+            # The status doubles as the "sync now" control.
+            sync_control = ft.GestureDetector(
+                content=self.sync_line,
+                mouse_cursor=ft.MouseCursor.CLICK,
+                on_tap=lambda _: self.app.page.run_task(self.app.sync_now),
+                tooltip=tip(tokens, "sync now"),
+            )
         self.refresh()
 
         page = ft.Column(
@@ -75,7 +84,7 @@ class EntryListView(View):
                 ft.Divider(height=1, thickness=1, color=tokens.theme.rule),
                 ft.Container(
                     ft.Row(
-                        [ft.Container(self.summary, expand=True), self.sync_line],
+                        [ft.Container(self.summary, expand=True), sync_control],
                         spacing=space(6),
                         vertical_alignment=ft.CrossAxisAlignment.START,
                     ),

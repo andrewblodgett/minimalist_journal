@@ -19,6 +19,7 @@ from journal.themes import THEMES, Theme
 SCALE = 1.25
 GRID = 4
 FADE_MS = 150
+TOOLTIP_WAIT_MS = 150
 # Flutter has no "ch" unit, so a column of N characters is approximated as N half-ems,
 # about the average width of a lowercase letter in the bundled text fonts.
 AVERAGE_CHARACTER_EM = 0.5
@@ -163,4 +164,15 @@ def label(tokens: Tokens, text: str, on_click, active: bool = False) -> ft.Gestu
         on_tap=lambda _: on_click(),
         on_enter=hover(tokens.theme.ink),
         on_exit=hover(resting),
+    )
+
+
+def tip(tokens: Tokens, message: str) -> ft.Tooltip:
+    """A hover label: ink on a square patch, in the detail font."""
+    return ft.Tooltip(
+        message=message,
+        decoration=ft.BoxDecoration(bgcolor=tokens.theme.ink, border_radius=0),
+        text_style=tokens.detail_style(tokens.theme.ground),
+        padding=ft.Padding.symmetric(horizontal=space(2), vertical=space(1)),
+        wait_duration=TOOLTIP_WAIT_MS,
     )

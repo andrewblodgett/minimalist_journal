@@ -36,9 +36,8 @@ from journal.ui.charts import (
     placed_labels,
     row_labels,
     scale_key,
-    tip,
 )
-from journal.ui.style import Tokens, detail_text, label, space
+from journal.ui.style import Tokens, detail_text, label, space, tip
 from journal.ui.view import View
 
 WEEKDAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")

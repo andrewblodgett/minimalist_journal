@@ -16,25 +16,13 @@ import flet as ft
 import flet.canvas as cv
 
 from journal.stats import CALENDAR_WEEKS, LineFit
-from journal.ui.style import Tokens, detail_text, space
+from journal.ui.style import Tokens, detail_text, space, tip
 
 CELL = 11  # px, one day in the calendar
 GAP = 2  # px between neighbouring marks
 STEP = CELL + GAP
 LABEL_WIDTH = 48  # px, the column of row labels to the left of a chart
 CHART_WIDTH = LABEL_WIDTH + CALENDAR_WEEKS * STEP
-TOOLTIP_WAIT_MS = 150
-
-
-def tip(tokens: Tokens, message: str) -> ft.Tooltip:
-    """A hover label: ink on a square patch, in the detail font."""
-    return ft.Tooltip(
-        message=message,
-        decoration=ft.BoxDecoration(bgcolor=tokens.theme.ink, border_radius=0),
-        text_style=tokens.detail_style(tokens.theme.ground),
-        padding=ft.Padding.symmetric(horizontal=space(2), vertical=space(1)),
-        wait_duration=TOOLTIP_WAIT_MS,
-    )
 
 
 def axis_style(tokens: Tokens) -> ft.TextStyle:

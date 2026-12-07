@@ -35,6 +35,7 @@ class StandInApp:
         self.unreadable: list[Path] = []
         self.saved: list[Entry] = []
         self.sync_status = "synced 9:20 pm"
+        self.sync_enabled = True
 
     def entry_saved(self, entry: Entry) -> None:
         self.saved.append(entry)
