@@ -1,11 +1,13 @@
 import json
+import shutil
 from datetime import datetime, timedelta
 
 import pytest
 
 from journal import crypto
+from journal import vault as vault_module
 from journal.entry import Entry
-from journal.vault import UnlockedVault, Vault, VaultError
+from journal.vault import UnlockedVault, Vault, VaultError, conflict_copy_name
 
 PASSPHRASE = "orbit kettle meadow lantern quietly"
 
@@ -97,6 +99,78 @@ def test_conflict_copy_becomes_a_separate_entry(vault):
     assert sorted(e.body for e in entries) == ["version A", "version B"]
     assert len({e.id for e in entries}) == 2
     assert not conflict.exists()
+
+
+def test_reloading_decrypts_only_what_changed(vault, monkeypatch):
+    kept, edited, removed = Entry.new("kept"), Entry.new("before"), Entry.new("removed")
+    for entry in (kept, edited, removed):
+        vault.save(entry)
+    vault.load_all()
+
+    opened: list[str] = []
+    real_open_entry = vault_module.open_entry
+
+    def counting_open_entry(key, data):
+        entry = real_open_entry(key, data)
+        opened.append(entry.body)
+        return entry
+
+    monkeypatch.setattr(vault_module, "open_entry", counting_open_entry)
+    vault.save(edited.edited("after"))
+    vault.delete(removed.id)
+    added = Entry.new("added")
+    vault.save(added)
+
+    bodies = sorted(entry.body for entry in vault.load_all().entries)
+    assert bodies == ["added", "after", "kept"]
+    assert sorted(opened) == ["added", "after"]
+
+
+def test_two_devices_settling_the_same_conflict_copy_agree(vault, tmp_path):
+    entry = Entry.new("version A")
+    vault.save(entry)
+    copy_name = conflict_copy_name(f"{entry.id}.json", "1234abcd")
+    (vault.entries_dir / copy_name).write_bytes(vault.path_for(entry.id).read_bytes())
+    vault.save(entry.edited("version B"))
+    other_root = tmp_path / "other"
+    shutil.copytree(vault.root, other_root)
+    other = Vault.open(other_root).unlock(PASSPHRASE)
+
+    here = {e.id: e.body for e in vault.load_all().entries}
+    there = {e.id: e.body for e in other.load_all().entries}
+    assert here == there
+    assert sorted(here.values()) == ["version A", "version B"]
+
+
+def test_a_conflict_copy_matching_an_entry_is_dropped(vault):
+    entry = Entry.new("the same words")
+    vault.save(entry)
+    # Sealing is randomized, so a second sealing of the same entry is a different file.
+    duplicate = vault.entries_dir / conflict_copy_name(f"{entry.id}.json", "ffff0000")
+    duplicate.write_bytes(vault_module.seal_entry(vault.public_key, entry))
+
+    assert [e.body for e in vault.load_all().entries] == ["the same words"]
+    assert not duplicate.exists()
+
+
+def test_saving_over_another_devices_edit_keeps_both(vault):
+    entry = Entry.new("first draft")
+    on_disk = vault.save_edit(entry, on_disk=None)
+    assert on_disk == vault.file_sha(entry.id)
+
+    # Sync replaces the file with another computer's edit while the editor is open.
+    vault.save(entry.edited("edited on the laptop"))
+    vault.save_edit(entry.edited("first draft, continued here"), on_disk=on_disk)
+
+    bodies = sorted(e.body for e in vault.load_all().entries)
+    assert bodies == ["edited on the laptop", "first draft, continued here"]
+
+
+def test_saving_an_unchanged_file_makes_no_copy(vault):
+    entry = Entry.new("one")
+    on_disk = vault.save_edit(entry, on_disk=None)
+    vault.save_edit(entry.edited("two"), on_disk=on_disk)
+    assert [path.stem for path in vault.entry_paths()] == [entry.id]
 
 
 def test_unlock_with_seed_checks_the_seed(vault):

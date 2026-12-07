@@ -1,7 +1,8 @@
-"""Crash-safe file writing."""
+"""Crash-safe file writing, and the git name for a file's contents."""
 
 from __future__ import annotations
 
+import hashlib
 import os
 import tempfile
 from pathlib import Path
@@ -25,3 +26,9 @@ def write_atomic(path: Path, data: bytes) -> None:
     except BaseException:
         Path(temp_name).unlink(missing_ok=True)
         raise
+
+
+def blob_sha(data: bytes) -> str:
+    """The SHA git (and so GitHub) gives a file with these bytes. Sync compares files by
+    it, and the editor uses it to notice that sync replaced the entry it has open."""
+    return hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()

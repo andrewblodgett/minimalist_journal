@@ -50,10 +50,9 @@ def cryptography_version() -> str:
 def x_wing_round_trip() -> str:
     from journal import crypto
 
-    seed = crypto.generate_seed()
-    public_key = crypto.public_key_from_seed(seed)
-    sealed = crypto.seal(public_key, b"a test entry", b"spike")
-    if crypto.open_sealed(seed, sealed, b"spike") != b"a test entry":
+    key = crypto.PrivateKey.from_seed(crypto.generate_seed())
+    sealed = crypto.seal(key.public_key, b"a test entry", b"spike")
+    if crypto.open_sealed(key, sealed, b"spike") != b"a test entry":
         raise ValueError("decrypted text differs from what was sealed")
     return "sealed and opened a test message (ML-KEM-768 + X25519)"
 

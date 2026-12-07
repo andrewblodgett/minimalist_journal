@@ -66,23 +66,44 @@ class WrongPassphrase(DecryptionError):
 
 
 @dataclass(frozen=True)
-class _ExpandedKeys:
+class PrivateKey:
+    """Both halves of an X-Wing private key, derived from the 32-byte seed.
+
+    Deriving them (X-Wing's GenerateKeyPairDerand) costs more than the rest of opening an
+    entry put together, so an unlocked vault derives them once and keeps this object.
+    """
+
     mlkem: MLKEM768PrivateKey
     x25519: X25519PrivateKey
     x25519_public: bytes
     public_key: bytes
 
+    @classmethod
+    def from_seed(cls, seed: bytes) -> PrivateKey:
+        if len(seed) != SEED_SIZE:
+            raise ValueError(f"seed must be {SEED_SIZE} bytes")
+        expanded = hashlib.shake_256(seed).digest(96)
+        mlkem = MLKEM768PrivateKey.from_seed_bytes(expanded[0:64])
+        x25519 = X25519PrivateKey.from_private_bytes(expanded[64:96])
+        x25519_public = x25519.public_key().public_bytes_raw()
+        public_key = mlkem.public_key().public_bytes_raw() + x25519_public
+        return cls(mlkem, x25519, x25519_public, public_key)
 
-def _expand_seed(seed: bytes) -> _ExpandedKeys:
-    """Derive both private keys from the 32-byte seed (X-Wing GenerateKeyPairDerand)."""
-    if len(seed) != SEED_SIZE:
-        raise ValueError(f"seed must be {SEED_SIZE} bytes")
-    expanded = hashlib.shake_256(seed).digest(96)
-    mlkem = MLKEM768PrivateKey.from_seed_bytes(expanded[0:64])
-    x25519 = X25519PrivateKey.from_private_bytes(expanded[64:96])
-    x25519_public = x25519.public_key().public_bytes_raw()
-    public_key = mlkem.public_key().public_bytes_raw() + x25519_public
-    return _ExpandedKeys(mlkem, x25519, x25519_public, public_key)
+    def decapsulate(self, kem_ciphertext: bytes) -> bytes:
+        """Recover the shared secret from a KEM ciphertext."""
+        if len(kem_ciphertext) != KEM_CIPHERTEXT_SIZE:
+            raise DecryptionError("KEM ciphertext has the wrong length")
+        ct_mlkem = kem_ciphertext[:MLKEM_CIPHERTEXT_SIZE]
+        ct_x25519 = kem_ciphertext[MLKEM_CIPHERTEXT_SIZE:]
+
+        # ML-KEM decapsulation never fails outright: a bad ciphertext yields a
+        # pseudorandom secret ("implicit rejection"), which the AEAD then rejects.
+        ss_mlkem = self.mlkem.decapsulate(ct_mlkem)
+        try:
+            ss_x25519 = self.x25519.exchange(X25519PublicKey.from_public_bytes(ct_x25519))
+        except ValueError as error:  # a low-order point gives an all-zero secret
+            raise DecryptionError("invalid X25519 share") from error
+        return _combine(ss_mlkem, ss_x25519, ct_x25519, self.x25519_public)
 
 
 def _combine(ss_mlkem: bytes, ss_x25519: bytes, ct_x25519: bytes, pk_x25519: bytes) -> bytes:
@@ -96,7 +117,7 @@ def generate_seed() -> bytes:
 
 
 def public_key_from_seed(seed: bytes) -> bytes:
-    return _expand_seed(seed).public_key
+    return PrivateKey.from_seed(seed).public_key
 
 
 def encapsulate(public_key: bytes) -> tuple[bytes, bytes]:
@@ -118,20 +139,7 @@ def encapsulate(public_key: bytes) -> tuple[bytes, bytes]:
 
 def decapsulate(seed: bytes, kem_ciphertext: bytes) -> bytes:
     """Recover the shared secret from a KEM ciphertext using the private seed."""
-    if len(kem_ciphertext) != KEM_CIPHERTEXT_SIZE:
-        raise DecryptionError("KEM ciphertext has the wrong length")
-    keys = _expand_seed(seed)
-    ct_mlkem = kem_ciphertext[:MLKEM_CIPHERTEXT_SIZE]
-    ct_x25519 = kem_ciphertext[MLKEM_CIPHERTEXT_SIZE:]
-
-    # ML-KEM decapsulation never fails outright: a bad ciphertext yields a
-    # pseudorandom secret ("implicit rejection"), which the AEAD then rejects.
-    ss_mlkem = keys.mlkem.decapsulate(ct_mlkem)
-    try:
-        ss_x25519 = keys.x25519.exchange(X25519PublicKey.from_public_bytes(ct_x25519))
-    except ValueError as error:  # a low-order point gives an all-zero secret
-        raise DecryptionError("invalid X25519 share") from error
-    return _combine(ss_mlkem, ss_x25519, ct_x25519, keys.x25519_public)
+    return PrivateKey.from_seed(seed).decapsulate(kem_ciphertext)
 
 
 # --- Layer 2: sealing messages -----------------------------------------------------
@@ -161,9 +169,9 @@ def seal(public_key: bytes, plaintext: bytes, associated_data: bytes) -> Sealed:
     return Sealed(kem_ciphertext, nonce, ciphertext)
 
 
-def open_sealed(seed: bytes, sealed: Sealed, associated_data: bytes) -> bytes:
+def open_sealed(key: PrivateKey, sealed: Sealed, associated_data: bytes) -> bytes:
     """Decrypt a sealed message; raises DecryptionError if anything was altered."""
-    shared_secret = decapsulate(seed, sealed.kem_ciphertext)
+    shared_secret = key.decapsulate(sealed.kem_ciphertext)
     try:
         return ChaCha20Poly1305(_message_key(shared_secret)).decrypt(
             sealed.nonce, sealed.ciphertext, associated_data

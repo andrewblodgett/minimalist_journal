@@ -20,7 +20,6 @@ Being offline just means the next sync has more to do: there is no queue to lose
 from __future__ import annotations
 
 import base64
-import hashlib
 import json
 import os
 from dataclasses import dataclass, field
@@ -30,8 +29,14 @@ import httpx
 
 from journal import keychain
 from journal.config import Config
-from journal.files import write_atomic
-from journal.vault import ENTRIES_DIR, HEADER_FILE, VAULT_WRITE_LOCK, VaultHeader
+from journal.files import blob_sha, write_atomic
+from journal.vault import (
+    ENTRIES_DIR,
+    HEADER_FILE,
+    VAULT_WRITE_LOCK,
+    VaultHeader,
+    conflict_copy_name,
+)
 
 STATE_FILE = ".sync_state.json"
 SYNCED_FILES = (HEADER_FILE, "settings.json", "prompts.txt")
@@ -59,11 +64,6 @@ class RemoteMoved(Exception):
 # --- what gets synced, and how files are compared ---
 
 
-def blob_sha(data: bytes) -> str:
-    """The SHA git (and so GitHub) gives a file with these bytes."""
-    return hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()
-
-
 def is_entry_path(path: str) -> bool:
     folder, _, name = path.partition("/")
     return folder == ENTRIES_DIR and "/" not in name and name.endswith(".json")
@@ -89,8 +89,8 @@ def local_files(root: Path) -> dict[str, str]:
 def conflict_path(path: str, local_sha: str) -> str:
     """Where this device's version of an entry goes when both sides changed it.
     The vault later re-saves it as a separate entry with its own id."""
-    stem = path.removesuffix(".json")
-    return f"{stem}.conflict-{local_sha[:8]}.json"
+    folder, _, name = path.rpartition("/")
+    return f"{folder}/{conflict_copy_name(name, local_sha)}"
 
 
 # --- deciding (pure, so it can be tested exhaustively) ---

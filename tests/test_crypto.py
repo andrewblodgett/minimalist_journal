@@ -24,6 +24,13 @@ def test_encapsulate_then_decapsulate_agree():
     assert crypto.decapsulate(seed, ciphertext) == shared
 
 
+def test_a_kept_private_key_decapsulates_like_the_seed():
+    seed = crypto.generate_seed()
+    key = crypto.PrivateKey.from_seed(seed)
+    shared, ciphertext = crypto.encapsulate(key.public_key)
+    assert key.decapsulate(ciphertext) == crypto.decapsulate(seed, ciphertext) == shared
+
+
 def test_encapsulation_is_randomized():
     public_key = crypto.public_key_from_seed(crypto.generate_seed())
     assert crypto.encapsulate(public_key) != crypto.encapsulate(public_key)
@@ -32,7 +39,7 @@ def test_encapsulation_is_randomized():
 def test_seal_round_trip():
     seed = crypto.generate_seed()
     sealed = crypto.seal(crypto.public_key_from_seed(seed), b"dear diary", b"ad")
-    assert crypto.open_sealed(seed, sealed, b"ad") == b"dear diary"
+    assert crypto.open_sealed(crypto.PrivateKey.from_seed(seed), sealed, b"ad") == b"dear diary"
 
 
 def _flip(data: bytes, index: int) -> bytes:
@@ -48,20 +55,20 @@ def test_any_flipped_bit_is_rejected(field, position):
     flipped = _flip(original, position % len(original))
     tampered = crypto.Sealed(**{**sealed.__dict__, field: flipped})
     with pytest.raises(crypto.DecryptionError):
-        crypto.open_sealed(seed, tampered, b"ad")
+        crypto.open_sealed(crypto.PrivateKey.from_seed(seed), tampered, b"ad")
 
 
 def test_wrong_associated_data_is_rejected():
     seed = crypto.generate_seed()
     sealed = crypto.seal(crypto.public_key_from_seed(seed), b"dear diary", b"entry-1")
     with pytest.raises(crypto.DecryptionError):
-        crypto.open_sealed(seed, sealed, b"entry-2")
+        crypto.open_sealed(crypto.PrivateKey.from_seed(seed), sealed, b"entry-2")
 
 
 def test_wrong_seed_is_rejected():
     sealed = crypto.seal(crypto.public_key_from_seed(crypto.generate_seed()), b"x", b"ad")
     with pytest.raises(crypto.DecryptionError):
-        crypto.open_sealed(crypto.generate_seed(), sealed, b"ad")
+        crypto.open_sealed(crypto.PrivateKey.from_seed(crypto.generate_seed()), sealed, b"ad")
 
 
 def test_passphrase_wrap_round_trip_and_wrong_passphrase():

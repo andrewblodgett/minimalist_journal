@@ -4,6 +4,9 @@ Saving needs only the vault's public key, so writing never asks for the passphra
 Text is saved two seconds after you stop typing, when you press Escape or Ctrl+S, and
 when you leave the editor or close the window. A new entry is not saved until it has
 some text. The date line and labels fade while you type and return when the mouse moves.
+
+If sync brings in another computer's edit of the open entry, the editor shows it when
+nothing is typed here since the last save; otherwise the next save keeps both versions.
 """
 
 from __future__ import annotations
@@ -29,6 +32,10 @@ class EditorView(View):
         self.prompt = prompt_for(date.today(), app.prompts)
         self.entry = entry
         self.is_new = entry is None
+        # The blob SHA of the entry's file as this editor last saw it, so a save can tell
+        # when sync replaced the file in the meantime (see Vault.save_edit).
+        self.on_disk = app.vault.file_sha(entry.id) if entry else None
+        self.field: ft.TextField | None = None
         self.dirty = False
         self.edit_generation = 0  # bumped on every keystroke; autosave fires only for the latest
         self.chrome_visible = True
@@ -40,7 +47,7 @@ class EditorView(View):
         started = self.entry.created if self.entry else now_local()
 
         self.field = ft.TextField(
-            value=self.entry.body if self.entry else "",
+            value=self.current_text(),
             multiline=True,
             expand=True,
             autofocus=True,
@@ -110,8 +117,15 @@ class EditorView(View):
             expand=True,
         )
 
+    def current_text(self) -> str:
+        """What the page holds. Once built, that is the field's text, so rebuilding (when
+        the appearance changes) keeps whatever was typed since the last save."""
+        if self.field is not None:
+            return self.field.value or ""
+        return self.entry.body if self.entry else ""
+
     def word_label(self) -> str:
-        count = word_count(self.field.value if hasattr(self, "field") else "")
+        count = word_count(self.current_text())
         return f"{count:,} word" + ("" if count == 1 else "s")
 
     # --- typing and saving ---
@@ -132,20 +146,33 @@ class EditorView(View):
     def save(self) -> None:
         if not self.dirty:
             return
-        body = self.field.value or ""
+        body = self.current_text()
         if self.is_new and self.entry is None and not body.strip():
             return  # nothing written yet
         if self.entry is None:
             self.entry = Entry.new(body=body, prompt=self.prompt)
         else:
             self.entry = self.entry.edited(body)
-        self.app.vault.save(self.entry)
+        self.on_disk = self.app.vault.save_edit(self.entry, self.on_disk)
         self.app.entry_saved(self.entry)
         self.dirty = False
         self.status.value = f"saved {clock_time(self.entry.modified)}"
 
     def leave(self) -> None:
         self.save()
+
+    def on_sync(self) -> None:
+        """Show another computer's edit of this entry, if sync brought one in and nothing
+        typed here is waiting to be saved. Unsaved typing is never replaced."""
+        if self.entry is None or self.dirty or self.app.unlocked is None:
+            return
+        newer = self.app.unlocked.newer_version(self.entry.id, self.on_disk)
+        if newer is None:
+            return
+        self.entry, self.on_disk = newer
+        self.field.value = self.entry.body
+        self.words.value = self.word_label()
+        self.app.page.update()
 
     # --- chrome ---
 

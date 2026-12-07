@@ -159,6 +159,31 @@ def test_an_entry_edited_on_two_devices_keeps_both_versions(tmp_path, github):
     assert bodies == ["edited on a", "edited on b"]
 
 
+def test_both_devices_settling_a_conflict_copy_leaves_one_entry_each(tmp_path, github):
+    a, b = tmp_path / "a", tmp_path / "b"
+    vault_a = Vault.create(a, PASSPHRASE)
+    entry = Entry.new("the original")
+    vault_a.save(entry)
+    sync_vault(a, remote_for(github))
+    sync_vault(b, remote_for(github))
+    vault_b = Vault.open(b).unlock(PASSPHRASE)
+    vault_a.save(entry.edited("edited on a"))
+    vault_b.save(entry.edited("edited on b"))
+    sync_vault(a, remote_for(github))
+    sync_vault(b, remote_for(github))
+    sync_vault(a, remote_for(github))  # now both hold the conflict copy
+
+    vault_a.load_all()  # each device settles the copy before syncing again
+    vault_b.load_all()
+    for _ in range(2):
+        sync_vault(a, remote_for(github))
+        sync_vault(b, remote_for(github))
+
+    for vault in (vault_a, vault_b):
+        bodies = sorted(e.body for e in vault.load_all().entries)
+        assert bodies == ["edited on a", "edited on b"]
+
+
 def test_settings_conflict_sets_the_local_version_aside(tmp_path, github):
     a, b = tmp_path / "a", tmp_path / "b"
     Vault.create(a, PASSPHRASE)

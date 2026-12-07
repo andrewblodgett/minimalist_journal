@@ -22,8 +22,23 @@ from journal.vault import Vault
 PASSPHRASE = "a passphrase for the ui tests"
 
 
+class FakePage:
+    """Records what views ask of the page instead of drawing anything."""
+
+    def __init__(self):
+        self.updates = 0
+        self.tasks: list[tuple] = []
+
+    def update(self) -> None:
+        self.updates += 1
+
+    def run_task(self, handler, *args, **kwargs) -> None:
+        self.tasks.append((handler, args, kwargs))
+
+
 class StandInApp:
     def __init__(self, root: Path):
+        self.page = FakePage()
         self.root = root
         self.fonts = bundled_fonts()
         self.settings = Settings()
@@ -122,6 +137,47 @@ def test_editor_does_not_rewrite_an_unchanged_entry(app):
     editor.build()
     editor.leave()
     assert path.read_bytes() == before
+
+
+def test_rebuilding_the_editor_keeps_unsaved_typing(app):
+    editor = EditorView(app)
+    editor.build()
+    editor.field.value = "typed in the last two seconds"
+    editor.build()  # what a change of appearance does
+    assert editor.field.value == "typed in the last two seconds"
+
+
+def test_editor_shows_another_computers_edit_when_nothing_is_unsaved(app):
+    original = Entry.new("written here")
+    app.vault.save(original)
+    editor = EditorView(app, original)
+    editor.build()
+
+    app.vault.save(original.edited("edited on the laptop"))  # brought in by sync
+    editor.on_sync()
+
+    assert editor.field.value == "edited on the laptop"
+    editor.dirty = True
+    editor.field.value = "edited on the laptop, and here"
+    editor.save()
+    assert [path.stem for path in app.vault.entry_paths()] == [original.id]
+
+
+def test_editor_never_overwrites_another_computers_edit(app):
+    original = Entry.new("written here")
+    app.vault.save(original)
+    editor = EditorView(app, original)
+    editor.build()
+    editor.dirty = True
+    editor.field.value = "written here, and more"
+
+    app.vault.save(original.edited("edited on the laptop"))  # brought in by sync
+    editor.on_sync()
+    assert editor.field.value == "written here, and more"  # unsaved typing stays
+    editor.save()
+
+    bodies = sorted(entry.body for entry in app.vault.load_all().entries)
+    assert bodies == ["edited on the laptop", "written here, and more"]
 
 
 def test_highlighted_marks_exactly_the_matches(app):
