@@ -2,20 +2,25 @@
 
 It keeps real git semantics where they matter: blob SHAs are computed the way git does,
 commits form a chain, and moving a branch to a commit that does not descend from its
-current head is refused with 422, as GitHub does.
+current head is refused with 422, as GitHub does. Tarballs are served the way GitHub
+serves them: a redirect to a separate download host, whose link needs no token.
 """
 
 from __future__ import annotations
 
 import base64
 import hashlib
+import io
 import json
 import re
+import tarfile
 from collections.abc import Callable
 
 import httpx
 
 from journal.sync import blob_sha
+
+DOWNLOAD_HOST = "codeload.github.com"
 
 
 class FakeGitHub:
@@ -28,8 +33,12 @@ class FakeGitHub:
         self.commits: dict[str, tuple[str, list[str]]] = {}  # sha -> (tree, parents)
         self.refs: dict[str, str] = {}  # branch -> commit sha
         self.offline = False
+        self.rate_limited = False  # answer every request with a secondary-limit 403
         self.before_ref_update: Callable[[], None] | None = None  # to simulate a race
+        self.tampered_in_tarball: set[str] = set()  # paths whose tarball copy is altered
+        self.alter_inline_content = False  # store tree contents other than what was sent
         self.requests: list[str] = []
+        self.token_sent_to_download_host = False
 
     # --- helpers for tests ---
 
@@ -41,6 +50,10 @@ class FakeGitHub:
             return {}
         tree, _ = self.commits[self.refs[branch]]
         return {path: self.blobs[sha] for path, sha in self.trees[tree].items()}
+
+    def writes(self) -> list[str]:
+        """The requests that created or changed something, which GitHub rate-limits."""
+        return [request for request in self.requests if not request.startswith("GET ")]
 
     def commit_count(self, branch: str = "main") -> int:
         count, sha = 0, self.refs.get(branch)
@@ -84,11 +97,32 @@ class FakeGitHub:
             pending.extend(self.commits[sha][1])
         return False
 
+    def _tarball(self, commit: str) -> bytes:
+        folder = f"{self.repo.replace('/', '-')}-{commit[:7]}"
+        buffer = io.BytesIO()
+        with tarfile.open(fileobj=buffer, mode="w:gz") as archive:
+            for path, sha in sorted(self.trees[self.commits[commit][0]].items()):
+                data = self.blobs[sha]
+                if path in self.tampered_in_tarball:
+                    data = data + b" "
+                member = tarfile.TarInfo(f"{folder}/{path}")
+                member.size = len(data)
+                archive.addfile(member, io.BytesIO(data))
+        return buffer.getvalue()
+
     # --- the API ---
 
     def handle(self, request: httpx.Request) -> httpx.Response:
         if self.offline:
             raise httpx.ConnectError("offline", request=request)
+        if request.url.host == DOWNLOAD_HOST:
+            self.requests.append(f"GET {DOWNLOAD_HOST}")
+            self.token_sent_to_download_host |= "Authorization" in request.headers
+            commit = request.url.path.rsplit("/", 1)[-1]
+            return httpx.Response(200, content=self._tarball(commit))
+        if self.rate_limited:
+            message = "You have exceeded a secondary rate limit. Please wait a few minutes."
+            return httpx.Response(403, json={"message": message})
         if request.headers.get("Authorization") != f"Bearer {self.token}":
             return httpx.Response(401, json={"message": "Bad credentials"})
         prefix = f"/repos/{self.repo}"
@@ -124,6 +158,10 @@ class FakeGitHub:
             ]
             return httpx.Response(200, json={"tree": items, "truncated": False})
 
+        if match := re.fullmatch(r"/tarball/(\w+)", route):
+            link = f"https://{DOWNLOAD_HOST}/{self.repo}/legacy.tar.gz/{match.group(1)}"
+            return httpx.Response(302, headers={"Location": link})
+
         if match := re.fullmatch(r"/git/blobs/(\w+)", route):
             content = base64.b64encode(self.blobs[match.group(1)]).decode()
             return httpx.Response(200, json={"content": content, "encoding": "base64"})
@@ -137,7 +175,10 @@ class FakeGitHub:
         if method == "POST" and route == "/git/trees":
             tree = dict(self.trees[body["base_tree"]]) if "base_tree" in body else {}
             for item in body["tree"]:
-                if item["sha"] is None:
+                if "content" in item:
+                    content = item["content"] + (" " if self.alter_inline_content else "")
+                    tree[item["path"]] = self._store_blob(content.encode("utf-8"))
+                elif item["sha"] is None:
                     tree.pop(item["path"], None)
                 else:
                     tree[item["path"]] = item["sha"]

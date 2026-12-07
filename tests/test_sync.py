@@ -3,12 +3,15 @@ between real vault folders through an in-memory GitHub."""
 
 import json
 
+import httpx
 import pytest
 
 from fake_github import FakeGitHub
 from journal.entry import Entry
 from journal.sync import (
     LOCAL_CONFLICT_SUFFIX,
+    SLOW_DOWN,
+    TREE_BATCH_FILES,
     GitHubRemote,
     Offline,
     SyncError,
@@ -275,3 +278,109 @@ def test_a_local_edit_made_during_sync_is_not_overwritten(tmp_path, github):
     sync_vault(a, remote_for(github))  # the next sync sends that edit
     sync_vault(b, remote_for(github))
     assert vault_b.load(entry.id).body == "v3 typed on a during the sync"
+
+
+# --- many files at once ---
+
+MANY = TREE_BATCH_FILES + 50
+
+
+def journal_with_many_entries(root, count=MANY) -> list[Entry]:
+    vault = Vault.create(root, PASSPHRASE)
+    entries = [Entry.new(f"entry number {n}") for n in range(count)]
+    for entry in entries:
+        vault.save(entry)
+    return entries
+
+
+def test_a_big_first_sync_takes_a_handful_of_requests(tmp_path, github):
+    journal_with_many_entries(tmp_path / "desktop")
+
+    report = sync_vault(tmp_path / "desktop", remote_for(github))
+
+    assert report.uploaded == MANY + 1  # and vault.json
+    assert github.writes() == [
+        "PUT /contents/README.md",  # an empty repository needs one file first
+        "POST /git/trees",  # the first batch of files
+        "POST /git/trees",  # the rest
+        "POST /git/commits",
+        "PATCH /git/refs/heads/main",
+    ]
+    assert len([path for path in github.files() if path.startswith("entries/")]) == MANY
+
+
+def test_a_new_computer_fetches_a_big_journal_in_one_download(tmp_path, github):
+    entries = journal_with_many_entries(tmp_path / "desktop")
+    sync_vault(tmp_path / "desktop", remote_for(github))
+    github.requests.clear()
+
+    sync_vault(tmp_path / "laptop", remote_for(github))
+
+    assert "GET codeload.github.com" in github.requests
+    assert not [request for request in github.requests if "/git/blobs/" in request]
+    assert not github.token_sent_to_download_host
+    laptop = Vault.open(tmp_path / "laptop").unlock(PASSPHRASE)
+    assert {entry.id for entry in laptop.load_all().entries} == {entry.id for entry in entries}
+
+
+def test_a_file_that_differs_in_the_tarball_is_fetched_on_its_own(tmp_path, github):
+    entries = journal_with_many_entries(tmp_path / "desktop")
+    sync_vault(tmp_path / "desktop", remote_for(github))
+    github.tampered_in_tarball = {f"entries/{entries[0].id}.json"}
+    github.requests.clear()
+
+    sync_vault(tmp_path / "laptop", remote_for(github))
+
+    assert len([request for request in github.requests if "/git/blobs/" in request]) == 1
+    laptop = Vault.open(tmp_path / "laptop").unlock(PASSPHRASE)
+    assert laptop.load(entries[0].id).body == "entry number 0"
+
+
+def test_a_file_that_is_not_text_still_travels(tmp_path, github):
+    root = tmp_path / "desktop"
+    Vault.create(root, PASSPHRASE)
+    (root / "prompts.txt").write_bytes(b"\xff\xfe not UTF-8")
+
+    sync_vault(root, remote_for(github))
+
+    assert github.writes().count("POST /git/blobs") == 1
+    assert github.files()["prompts.txt"] == b"\xff\xfe not UTF-8"
+
+
+def test_the_branch_moves_only_if_github_holds_exactly_what_was_sent(tmp_path, github):
+    root = tmp_path / "desktop"
+    journal_with_many_entries(root, count=3)
+    github.alter_inline_content = True
+    with pytest.raises(SyncError, match="differently"):
+        sync_vault(root, remote_for(github))
+    assert github.commit_count() == 1  # only the README that starts the repository
+    assert not (root / ".sync_state.json").exists()
+
+
+@pytest.mark.parametrize(
+    ("status", "message", "expected"),
+    [
+        (403, "You have exceeded a secondary rate limit.", SLOW_DOWN),
+        (403, "API rate limit exceeded for user.", SLOW_DOWN),
+        (429, "Too many requests.", SLOW_DOWN),
+        (403, "Resource not accessible by personal access token", "cannot write"),
+    ],
+)
+def test_rate_limits_are_not_reported_as_missing_permission(status, message, expected):
+    def answer(_request):
+        return httpx.Response(status, json={"message": message})
+
+    remote = GitHubRemote(
+        "me/journal-vault", "token", client=httpx.Client(transport=httpx.MockTransport(answer))
+    )
+    with pytest.raises(SyncError, match=expected):
+        remote.snapshot()
+
+
+def test_a_rate_limited_sync_changes_nothing_here(tmp_path, github):
+    root = tmp_path / "desktop"
+    journal_with_many_entries(root, count=3)
+    github.rate_limited = True
+    with pytest.raises(SyncError, match="slow down"):
+        sync_vault(root, remote_for(github))
+    assert not (root / ".sync_state.json").exists()

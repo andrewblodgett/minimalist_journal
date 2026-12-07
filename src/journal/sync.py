@@ -20,8 +20,10 @@ Being offline just means the next sync has more to do: there is no queue to lose
 from __future__ import annotations
 
 import base64
+import io
 import json
 import os
+import tarfile
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -47,6 +49,13 @@ README = (
     "without the journal's passphrase.\n"
 )
 MAX_ATTEMPTS = 3
+
+# Files per tree request when committing. Contents go inline in the tree requests: one
+# request per file would pass GitHub's limit on writes per minute during a first sync.
+TREE_BATCH_FILES = 200
+# Above this many files to fetch, one tarball of the commit replaces a request per file.
+TARBALL_FROM_FILES = 20
+SLOW_DOWN = "GitHub asked this app to slow down. Sync will try again in a few minutes."
 
 
 class SyncError(Exception):
@@ -180,9 +189,11 @@ class GitHubRemote:
             raise Offline("GitHub cannot be reached right now.") from error
         if response.status_code == 401:
             raise SyncError("GitHub refused the token. It may have expired: journal sync-setup.")
+        if response.status_code == 429 or (
+            response.status_code == 403 and _is_rate_limit(response)
+        ):
+            raise SyncError(SLOW_DOWN)
         if response.status_code == 403:
-            if response.headers.get("x-ratelimit-remaining") == "0":
-                raise SyncError("GitHub's rate limit was reached; sync will work again later.")
             raise SyncError("The token cannot write to this repository (it needs Contents: write).")
         return response
 
@@ -216,19 +227,58 @@ class GitHubRemote:
             raise SyncError(f"GitHub answered {response.status_code} when reading the branch.")
         head = response.json()["object"]["sha"]
         tree_sha = self._json("GET", f"/git/commits/{head}")["tree"]["sha"]
-        tree = self._json("GET", f"/git/trees/{tree_sha}", params={"recursive": "1"})
-        if tree.get("truncated"):
-            raise SyncError("The repository is too large for GitHub to list in one request.")
         files = {
-            item["path"]: item["sha"]
-            for item in tree["tree"]
-            if item["type"] == "blob" and is_synced_path(item["path"])
+            path: sha for path, sha in self._list_tree(tree_sha).items() if is_synced_path(path)
         }
         return Snapshot(head=head, files=files)
 
+    def _list_tree(self, tree_sha: str) -> dict[str, str]:
+        """Every file in a tree, path -> blob SHA."""
+        tree = self._json("GET", f"/git/trees/{tree_sha}", params={"recursive": "1"})
+        if tree.get("truncated"):
+            raise SyncError("The repository is too large for GitHub to list in one request.")
+        return {item["path"]: item["sha"] for item in tree["tree"] if item["type"] == "blob"}
+
     def blob(self, sha: str) -> bytes:
         record = self._json("GET", f"/git/blobs/{sha}")
-        return base64.b64decode(record["content"])
+        data = base64.b64decode(record["content"])
+        if blob_sha(data) != sha:
+            raise SyncError("A file from GitHub did not match its checksum; try again.")
+        return data
+
+    def download(self, commit: str, wanted: dict[str, str]) -> dict[str, bytes]:
+        """The bytes of each wanted file (path -> blob SHA) as of `commit`.
+
+        Many files come in one tarball of the commit; a few, or any the tarball lacked,
+        come one request each. Every file is checked against its blob SHA either way.
+        """
+        found: dict[str, bytes] = {}
+        if len(wanted) > TARBALL_FROM_FILES:
+            found = self._from_tarball(commit, wanted)
+        for path, sha in wanted.items():
+            if path not in found:
+                found[path] = self.blob(sha)
+        return found
+
+    def _from_tarball(self, commit: str, wanted: dict[str, str]) -> dict[str, bytes]:
+        """Wanted files read from the commit's tarball, in memory (nothing is extracted
+        to disk). GitHub redirects the request to its download host; httpx leaves the
+        token behind on that redirect, and the link it redirects to needs none."""
+        response = self._request("GET", f"/tarball/{commit}", follow_redirects=True)
+        if response.status_code != 200:
+            return {}  # the caller fetches the files one by one instead
+        found: dict[str, bytes] = {}
+        with tarfile.open(fileobj=io.BytesIO(response.content), mode="r:gz") as archive:
+            for member in archive:
+                # Every path starts with one folder named after the repository and commit.
+                _, _, path = member.name.partition("/")
+                sha = wanted.get(path)
+                if sha is None or not member.isfile():
+                    continue
+                data = archive.extractfile(member).read()
+                if blob_sha(data) == sha:
+                    found[path] = data
+        return found
 
     # --- writing ---
 
@@ -249,16 +299,40 @@ class GitHubRemote:
         payload = {"content": base64.b64encode(data).decode(), "encoding": "base64"}
         return self._json("POST", "/git/blobs", json=payload)["sha"]
 
-    def commit(self, parent: str | None, changes: dict[str, str | None], message: str) -> str:
-        """One commit that sets each path to a blob SHA, or deletes it (None)."""
-        entries = [
-            {"path": path, "mode": "100644", "type": "blob", "sha": sha}
-            for path, sha in sorted(changes.items())
-        ]
-        tree_request: dict = {"tree": entries}
-        if parent is not None:
-            tree_request["base_tree"] = self._json("GET", f"/git/commits/{parent}")["tree"]["sha"]
-        tree = self._json("POST", "/git/trees", json=tree_request)["sha"]
+    def _tree_item(self, path: str, data: bytes | None) -> dict:
+        item: dict = {"path": path, "mode": "100644", "type": "blob"}
+        if data is None:
+            item["sha"] = None  # deletes the path
+        elif (text := _as_text(data)) is not None:
+            item["content"] = text
+        else:  # not text (none of the journal's files should be): its own request
+            item["sha"] = self.create_blob(data)
+        return item
+
+    def _check_tree(self, tree: str, changes: dict[str, bytes | None]) -> None:
+        stored = self._list_tree(tree)
+        for path, data in changes.items():
+            expected = None if data is None else blob_sha(data)
+            if stored.get(path) != expected:
+                raise SyncError(f"GitHub stored {path} differently than it was sent.")
+
+    def commit(self, parent: str | None, changes: dict[str, bytes | None], message: str) -> str:
+        """One commit that writes each path's bytes, or deletes it (None).
+
+        Contents go inline in the tree requests, `TREE_BATCH_FILES` files per request,
+        each batch building on the tree the last one made. Before the branch moves, the
+        finished tree is listed and checked file by file, so what was recorded as sent
+        is exactly what GitHub holds.
+        """
+        items = [self._tree_item(path, data) for path, data in sorted(changes.items())]
+        tree = self._json("GET", f"/git/commits/{parent}")["tree"]["sha"] if parent else None
+        for start in range(0, len(items), TREE_BATCH_FILES):
+            request: dict = {"tree": items[start : start + TREE_BATCH_FILES]}
+            if tree is not None:
+                request["base_tree"] = tree
+            tree = self._json("POST", "/git/trees", json=request)["sha"]
+        self._check_tree(tree, changes)
+
         parents = [parent] if parent else []
         payload = {"message": message, "tree": tree, "parents": parents}
         commit = self._json("POST", "/git/commits", json=payload)["sha"]
@@ -274,6 +348,28 @@ class GitHubRemote:
         if response.status_code != 200:
             raise SyncError(f"GitHub answered {response.status_code} when moving the branch.")
         return commit
+
+
+def _is_rate_limit(response: httpx.Response) -> bool:
+    """A 403 can mean a missing permission or a rate limit; GitHub says which."""
+    if response.headers.get("x-ratelimit-remaining") == "0":
+        return True
+    try:
+        body = response.json()
+    except ValueError:
+        return False
+    message = body.get("message", "") if isinstance(body, dict) else ""
+    return "rate limit" in str(message).lower()
+
+
+def _as_text(data: bytes) -> str | None:
+    """The file as text, if it can travel as text and arrive as the same bytes."""
+    if b"\0" in data:
+        return None
+    try:
+        return data.decode("utf-8")
+    except UnicodeDecodeError:
+        return None
 
 
 # --- the base: what both sides held after the last sync ---
@@ -346,27 +442,29 @@ def _sync_once(root: Path, remote: GitHubRemote, device: str) -> SyncReport:
     report = SyncReport()
 
     # Remote side first, as one commit. Nothing local has changed if this fails.
-    changes: dict[str, str | None] = {}
+    changes: dict[str, bytes | None] = {}
     for path in plan.upload:
-        changes[path] = remote.create_blob((root / path).read_bytes())
+        changes[path] = (root / path).read_bytes()
         report.uploaded += 1
     for path in plan.delete_remote:
         changes[path] = None
         report.deleted_there += 1
     for path in plan.keep_both:
-        changes[conflict_path(path, local[path])] = remote.create_blob((root / path).read_bytes())
+        changes[conflict_path(path, local[path])] = (root / path).read_bytes()
         report.kept_both += 1
     head = snapshot.head
     if changes:
         head = remote.commit(head, changes, f"Sync from {device}")
-    agreed = {**snapshot.files, **changes}
+    sent = {path: None if data is None else blob_sha(data) for path, data in changes.items()}
+    agreed = {**snapshot.files, **sent}
 
     # Fetch everything to write here before taking the vault's write lock, so the lock
     # is never held across a network request (an autosave would wait on it).
-    incoming = {
-        path: remote.blob(snapshot.files[path])
-        for path in plan.download + plan.keep_both + plan.keep_remote
-    }
+    fetch = plan.download + plan.keep_both + plan.keep_remote
+    incoming = {}
+    if fetch:
+        assert snapshot.head is not None  # files to fetch means the branch has commits
+        incoming = remote.download(snapshot.head, {path: snapshot.files[path] for path in fetch})
 
     # Then the local side, holding the lock so an autosave cannot land between checking
     # a file and replacing it.

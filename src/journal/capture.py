@@ -194,14 +194,14 @@ def _send_once(store: CaptureStore, remote: GitHubRemote) -> SendReport:
     snapshot = remote.snapshot()
     _check_it_is_the_paired_journal(remote, snapshot.files, pairing)
 
-    changes: dict[str, str | None] = {}
+    changes: dict[str, bytes | None] = {}
     for path in waiting:
         repo_path = f"{ENTRIES_DIR}/{path.name}"
         # Already there means an earlier send landed but the app stopped before
         # deleting its copy. The copy holds nothing new, and the computer may have
         # edited the entry since, so the repository's version stays.
         if repo_path not in snapshot.files:
-            changes[repo_path] = remote.create_blob(path.read_bytes())
+            changes[repo_path] = path.read_bytes()
     if changes:
         remote.commit(snapshot.head, changes, "Entries from phone")
     for path in waiting:
