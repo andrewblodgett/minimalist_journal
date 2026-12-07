@@ -309,3 +309,36 @@ def test_remind_without_notifications_prints_the_prompt(tmp_path, monkeypatch):
     code, console = run(root, "remind")
     assert code == 1
     assert "notify-send" in console.text
+
+
+def test_pair_phone_writes_a_private_pairing_file(tmp_path):
+    import stat
+
+    from fake_github import FakeGitHub
+    from journal.capture import Pairing
+    from journal.config import Config
+
+    github = FakeGitHub()
+    root = tmp_path / "vault"
+    make_vault(root)
+    config = Config(sync_repo=github.repo)
+    out = tmp_path / "journal-pairing.json"
+    console = ScriptedConsole(secrets=[github.token])
+
+    code = cli.cmd_pair_phone(root, config, out, console, client=github.client())
+
+    assert code == 0, console.text
+    pairing = Pairing.from_json(out.read_bytes())
+    assert pairing.public_key == Vault.open(root).public_key
+    assert pairing.token == github.token
+    assert stat.S_IMODE(out.stat().st_mode) == 0o600
+    assert pairing.fingerprint in console.text
+    assert "delete it" in console.text
+
+
+def test_pair_phone_needs_sync_first(tmp_path):
+    root = tmp_path / "vault"
+    make_vault(root)
+    code, console = run(root, "pair-phone")
+    assert code == 1
+    assert "journal sync-setup" in console.text

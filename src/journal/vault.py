@@ -83,6 +83,12 @@ class VaultHeader:
             raise VaultError("vault.json is damaged") from error
 
 
+def key_fingerprint(public_key: bytes) -> str:
+    """A short, stable name for a journal's key (the keychain account, and what a paired
+    phone shows so you can check it matches the computer)."""
+    return hashlib.sha256(public_key).hexdigest()[:16]
+
+
 def _associated_data(entry_id: str) -> bytes:
     # Binding the id means a sealed entry cannot be passed off as a different entry.
     return f"minimalist-journal/entry/v{FORMAT_VERSION}/{entry_id}".encode()
@@ -166,8 +172,7 @@ class Vault:
 
     @property
     def fingerprint(self) -> str:
-        """A short, stable name for this vault (used as the keychain account)."""
-        return hashlib.sha256(self.public_key).hexdigest()[:16]
+        return key_fingerprint(self.public_key)
 
     @property
     def entries_dir(self) -> Path:

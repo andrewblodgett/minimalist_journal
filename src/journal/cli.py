@@ -12,14 +12,25 @@ from collections.abc import Sequence
 from datetime import date, datetime
 from pathlib import Path
 
+import httpx
+
 from journal import crypto, keychain
+from journal.capture import Pairing
 from journal.config import Config, config_path, load_config, save_config, user_fonts_dir
 from journal.entry import Entry, now_local
 from journal.export import backup_zip, export_markdown
+from journal.files import write_atomic
 from journal.legacy import fingerprint, scan_legacy
 from journal.prompts import load_prompts, prompt_for
 from journal.stats import Report, report
-from journal.sync import TOKEN_ENV, GitHubRemote, SyncError, configured_remote, sync_vault
+from journal.sync import (
+    TOKEN_ENV,
+    GitHubRemote,
+    SyncError,
+    configured_remote,
+    github_token,
+    sync_vault,
+)
 from journal.vault import UnlockedVault, Vault, VaultError
 
 MIN_PASSPHRASE_LENGTH = 8
@@ -268,6 +279,41 @@ def run_sync(root: Path, remote: GitHubRemote, console: Console) -> int:
     return 0
 
 
+def cmd_pair_phone(
+    root: Path, config: Config, out: Path, console: Console, client: httpx.Client | None = None
+) -> int:
+    """Write the file that turns the phone app into a capture device for this journal:
+    the repository, a token, and the journal's public key (never the private key)."""
+    vault = open_vault(root)
+    if not config.sync_repo:
+        raise CommandError("Set up sync first: journal sync-setup owner/repository")
+    console.say(
+        f"The phone sends entries to {config.sync_repo} with a GitHub token. Give it its\n"
+        "own fine-grained token (this repository only, Contents: read and write), so you\n"
+        "can revoke the phone's access alone if it is lost. Press Enter to reuse this\n"
+        "computer's token instead."
+    )
+    token = console.secret("Token for the phone: ").strip() or github_token(config.sync_repo)
+    if not token:
+        raise CommandError("No token given, and none is stored on this computer.")
+    try:
+        GitHubRemote(config.sync_repo, token, config.sync_branch, client=client).check_access()
+    except SyncError as error:
+        raise CommandError(str(error)) from error
+
+    pairing = Pairing(config.sync_repo, config.sync_branch, token, vault.public_key)
+    write_atomic(out, pairing.to_json())
+    out.chmod(0o600)
+    console.say(
+        f"Wrote {out}\n"
+        f"Journal fingerprint: {pairing.fingerprint} (the phone shows it once paired)\n\n"
+        "Copy it to the phone, then choose it in the app's pairing screen:\n"
+        f"    adb push {out} /sdcard/Download/\n\n"
+        "The file holds the token: delete it from both devices once the phone is paired."
+    )
+    return 0
+
+
 def cmd_export(root: Path, folder: Path, console: Console) -> int:
     vault = unlock(open_vault(root), console)
     console.say(
@@ -406,6 +452,10 @@ def build_parser() -> argparse.ArgumentParser:
     setup.add_argument("repo", help="owner/name of a private repository")
     setup.add_argument("--branch", default="main")
     commands.add_parser("sync", help="sync now")
+    pair = commands.add_parser("pair-phone", help="make the file that pairs a phone")
+    pair.add_argument(
+        "--out", type=Path, default=Path("journal-pairing.json"), help="where to write it"
+    )
     export = commands.add_parser("export", help="write every entry as a Markdown file")
     export.add_argument("folder", type=Path)
     backup = commands.add_parser("backup", help="zip the encrypted journal into a folder")
@@ -440,6 +490,7 @@ def main(argv: Sequence[str] | None = None, console: Console | None = None) -> i
         "check": lambda: cmd_check(root, console),
         "sync-setup": lambda: cmd_sync_setup(root, config, args.repo, args.branch, console),
         "sync": lambda: cmd_sync(root, config, console),
+        "pair-phone": lambda: cmd_pair_phone(root, config, args.out.expanduser(), console),
         "export": lambda: cmd_export(root, args.folder.expanduser(), console),
         "backup": lambda: cmd_backup(root, args.folder.expanduser(), console),
         "stats": lambda: cmd_stats(root, console, args.words),
