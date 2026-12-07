@@ -439,6 +439,11 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--web", action="store_true", help="open the app in a browser tab instead of a window"
     )
+    parser.add_argument(
+        "--capture",
+        action="store_true",
+        help="open the phone's write-only capture mode, to try it on this computer",
+    )
     commands = parser.add_subparsers(dest="command", metavar="command")
     commands.add_parser("init", help="create a new journal")
     importer = commands.add_parser(
@@ -479,7 +484,7 @@ def main(argv: Sequence[str] | None = None, console: Console | None = None) -> i
     if args.command is None:
         from journal.ui.app import run  # Flet loads only when the window is wanted
 
-        run(root, config, web=args.web)
+        run(root, config, web=args.web, capture=args.capture)
         return 0
 
     handlers = {

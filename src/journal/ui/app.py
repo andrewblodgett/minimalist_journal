@@ -17,7 +17,7 @@ from pathlib import Path
 import flet as ft
 
 from journal import keychain
-from journal.config import Config, cache_dir, user_fonts_dir
+from journal.config import Config, cache_dir, data_dir, user_fonts_dir
 from journal.crypto import WrongPassphrase
 from journal.dates import clock_time
 from journal.entry import Entry, now_local
@@ -269,15 +269,22 @@ class JournalApp:
         await self.page.window.destroy()
 
 
-def run(root: Path, config: Config, web: bool = False) -> None:
-    """Open the app. Fonts are copied into an app-managed assets folder first, because
-    Flet can only load font files from inside its one assets folder."""
+def run(root: Path, config: Config, web: bool = False, capture: bool = False) -> None:
+    """Open the app: the full journal on a computer, or capture mode on a phone (or on
+    a computer when `capture` is set, to try it). Fonts are copied into an app-managed
+    assets folder first, because Flet only loads font files from its one assets folder."""
     fonts = available_fonts(user_fonts_dir())
     assets = cache_dir() / "assets"
     prepare_assets(assets, fonts)
 
     def main(page: ft.Page) -> None:
-        JournalApp(page, root, fonts, config).start()
+        if capture or page.platform in (ft.PagePlatform.ANDROID, ft.PagePlatform.IOS):
+            from journal.capture import CaptureStore
+            from journal.ui.capture_app import CaptureApp
+
+            CaptureApp(page, CaptureStore(data_dir() / "capture"), fonts).start()
+        else:
+            JournalApp(page, root, fonts, config).start()
 
     ft.run(
         main,
