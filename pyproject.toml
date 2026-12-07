@@ -40,6 +40,8 @@ src = ["src", "tests", "scripts"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF"]
+# The interface is set with typographic apostrophes and minus signs on purpose.
+allowed-confusables = ["’", "−"]
 
 # Settings read by `flet build` (desktop bundle and the Light Phone APK).
 [tool.flet]

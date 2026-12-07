@@ -1,6 +1,14 @@
 from datetime import date, datetime
 
-from journal.dates import clock_time, day_name, long_date, month_heading
+from journal.dates import (
+    clock_time,
+    day_name,
+    full_date,
+    hour_name,
+    long_date,
+    month_heading,
+    short_month,
+)
 
 SUNDAY_EVENING = datetime(2026, 12, 6, 21, 14)
 
@@ -23,3 +31,18 @@ def test_day_name_is_relative_near_today():
 
 def test_month_heading():
     assert month_heading(SUNDAY_EVENING) == "December 2026"
+
+
+def test_full_date_and_short_month():
+    assert full_date(date(2026, 12, 6)) == "Sunday 6 December 2026"
+    assert short_month(date(2026, 3, 1)) == "Mar"
+
+
+def test_hour_names():
+    assert [hour_name(h) for h in (0, 6, 12, 18, 21)] == [
+        "midnight",
+        "6 am",
+        "noon",
+        "6 pm",
+        "9 pm",
+    ]

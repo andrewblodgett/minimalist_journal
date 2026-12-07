@@ -53,6 +53,7 @@ class EntryListView(View):
                 ft.Row(
                     [
                         label(tokens, "write", self.app.show_editor),
+                        label(tokens, "numbers", self.app.show_stats),
                         label(tokens, "settings", self.app.show_settings),
                     ],
                     spacing=space(6),
@@ -244,19 +245,9 @@ def highlighted(tokens: Tokens, text: str, spans: list[tuple[int, int]]) -> list
     Each piece carries its full style: spans do not reliably inherit the style of the
     Text that holds them.
     """
-    plain = ft.TextStyle(
-        font_family=tokens.text_font,
-        size=tokens.small_size,
-        height=tokens.line_height,
-        color=tokens.theme.ink,
-    )
-    marked = ft.TextStyle(
-        font_family=tokens.text_font,
-        size=tokens.small_size,
-        height=tokens.line_height,
-        color=tokens.theme.ink,
-        bgcolor=tokens.theme.mark,
-    )
+    plain = tokens.small_style()
+    marked = tokens.small_style()
+    marked.bgcolor = tokens.theme.mark
     pieces: list[ft.TextSpan] = []
     position = 0
     for start, end in spans:

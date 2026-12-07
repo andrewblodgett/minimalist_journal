@@ -34,3 +34,22 @@ def day_name(moment: datetime, today: date | None = None) -> str:
 def month_heading(moment: datetime) -> str:
     """December 2026"""
     return f"{moment:%B} {moment.year}"
+
+
+def full_date(day: date) -> str:
+    """Sunday 6 December 2026"""
+    return f"{day:%A} {day.day} {day:%B} {day.year}"
+
+
+def short_month(day: date) -> str:
+    """Dec"""
+    return f"{day:%b}"
+
+
+def hour_name(hour: int) -> str:
+    """midnight, 6 am, noon, 9 pm"""
+    if hour == 0:
+        return "midnight"
+    if hour == 12:
+        return "noon"
+    return f"{hour % 12} {'am' if hour < 12 else 'pm'}"

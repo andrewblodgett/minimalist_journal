@@ -43,6 +43,9 @@ _STOPWORD_TEXT = """
 STOPWORDS = frozenset(_STOPWORD_TEXT.split())
 
 
+# A year of weeks, plus the partly finished current one.
+CALENDAR_WEEKS = 53
+
 # --- totals ---
 
 
@@ -107,7 +110,7 @@ def week_start(day: date) -> date:
     return day - timedelta(days=day.weekday())
 
 
-def calendar_weeks(today: date, weeks: int = 53) -> list[list[date | None]]:
+def calendar_weeks(today: date, weeks: int = CALENDAR_WEEKS) -> list[list[date | None]]:
     """Columns of Monday-to-Sunday dates for a heatmap, oldest week first, ending with
     the week holding today. Days after today are None."""
     first = week_start(today) - timedelta(weeks=weeks - 1)
@@ -189,7 +192,9 @@ def dictionary(stats: dict[str, WordStat], limit: int = 50) -> list[WordStat]:
     return kept[:limit]
 
 
-def new_words(stats: dict[str, WordStat], since: datetime, limit: int = 30) -> list[WordStat]:
+def new_words(
+    stats: dict[str, WordStat], since: datetime, limit: int | None = 30
+) -> list[WordStat]:
     """Words used for the first time on or after `since`, most used first."""
     fresh = [stat for stat in stats.values() if stat.first_used >= since]
     fresh.sort(key=lambda stat: (-stat.count, stat.word))
@@ -331,3 +336,53 @@ def heaps_fit(tokens_in_order: list[str], start: int = 10) -> HeapsFit | None:
 def tokens_in_writing_order(entries: Iterable[Entry]) -> list[str]:
     ordered = sorted(entries, key=lambda e: e.created)
     return [token for entry in ordered for token in tokenize(entry.body)]
+
+
+# --- everything the numbers screen and `journal stats` show ---
+
+
+@dataclass(frozen=True)
+class Report:
+    today: date
+    month_start: datetime  # the first moment of this month, for "new words this month"
+    first_entry: datetime | None
+    totals: Totals
+    streaks: Streaks
+    daily: dict[date, int]
+    weekly: list[tuple[date, int]]
+    times: list[list[int]]
+    words: dict[str, WordStat]
+    top_words: list[WordStat]
+    new_this_month: list[WordStat]
+    vocabulary: Vocabulary
+    zipf: ZipfFit | None
+    heaps: HeapsFit | None
+
+    @property
+    def started_this_month(self) -> bool:
+        """True while every word is "new this month", which makes that list meaningless."""
+        return self.first_entry is not None and self.first_entry >= self.month_start
+
+
+def report(entries: list[Entry], now: datetime) -> Report:
+    """Compute every number at once. `now` must be timezone-aware, like entry dates."""
+    words = word_stats(entries)
+    counts = Counter({word: stat.count for word, stat in words.items()})
+    daily = daily_words(entries)
+    month_start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    return Report(
+        today=now.date(),
+        month_start=month_start,
+        first_entry=min((entry.created for entry in entries), default=None),
+        totals=totals(entries),
+        streaks=streaks(set(daily), now.date()),
+        daily=daily,
+        weekly=weekly_words(entries, now.date(), weeks=CALENDAR_WEEKS),
+        times=writing_times(entries),
+        words=words,
+        top_words=dictionary(words, limit=30),
+        new_this_month=new_words(words, since=month_start, limit=None),
+        vocabulary=vocabulary(counts),
+        zipf=zipf_fit(counts),
+        heaps=heaps_fit(tokens_in_writing_order(entries)),
+    )

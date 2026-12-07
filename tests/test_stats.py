@@ -19,6 +19,7 @@ from journal.stats import (
     intensity_thresholds,
     monthly_usage,
     new_words,
+    report,
     streaks,
     tokens_in_writing_order,
     totals,
@@ -202,3 +203,35 @@ def test_tokens_follow_writing_order():
     later = entry_on(date(2026, 2, 1), "second")
     earlier = entry_on(date(2026, 1, 1), "first")
     assert tokens_in_writing_order([later, earlier]) == ["first", "second"]
+
+
+# --- the whole report ---
+
+
+def test_report_gathers_everything():
+    now = datetime(2026, 12, 6, 22).astimezone()
+    entries = [
+        entry_on(date(2026, 11, 2), "the river was cold and the river was loud"),
+        entry_on(date(2026, 12, 5), "a lantern by the river"),
+        entry_on(date(2026, 12, 6), "lantern light"),
+    ]
+    result = report(entries, now)
+    assert result.totals.entries == 3
+    assert result.streaks == Streaks(current=2, longest=2)
+    assert result.top_words[0].word == "river"
+    assert {stat.word for stat in result.new_this_month} == {"a", "lantern", "by", "light"}
+    assert not result.started_this_month
+    assert result.vocabulary.tokens == sum(entry.words for entry in entries)
+    assert result.zipf is None and result.heaps is None  # too little text to fit
+
+
+def test_report_of_a_journal_started_this_month():
+    now = datetime(2026, 12, 6, 22).astimezone()
+    result = report([entry_on(date(2026, 12, 2), "first words")], now)
+    assert result.started_this_month
+
+
+def test_report_of_nothing():
+    result = report([], datetime(2026, 12, 6, 22).astimezone())
+    assert result.totals.entries == 0
+    assert result.first_entry is None and not result.started_this_month

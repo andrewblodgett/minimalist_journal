@@ -63,6 +63,15 @@ class Tokens:
             color=color or self.theme.ink,
         )
 
+    def small_style(self, color: str | None = None) -> ft.TextStyle:
+        """The text font one step down: previews and lists of words."""
+        return ft.TextStyle(
+            font_family=self.text_font,
+            size=self.small_size,
+            height=self.line_height,
+            color=color or self.theme.ink,
+        )
+
     def prompt_style(self) -> ft.TextStyle:
         return ft.TextStyle(
             font_family=self.text_italic_font,

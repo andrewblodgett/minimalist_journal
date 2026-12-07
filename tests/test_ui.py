@@ -1,17 +1,20 @@
 """The views are built against a stand-in app (no window), which catches mistakes in how
 Flet controls are put together, and the editor's saving rules are checked directly."""
 
+from datetime import datetime
 from pathlib import Path
 
 import flet as ft
 import pytest
 
-from journal.entry import Entry
+from journal.entry import Entry, now_local
 from journal.fonts import bundled_fonts
 from journal.settings import Settings
+from journal.stats import monthly_usage, report
 from journal.ui.editor import EditorView
 from journal.ui.entry_list import EntryListView, highlighted
 from journal.ui.settings_view import SettingsView
+from journal.ui.stats_view import StatsView
 from journal.ui.style import build_tokens
 from journal.ui.unlock import CreateView, MessageView, UnlockView
 from journal.vault import Vault
@@ -39,6 +42,7 @@ class StandInApp:
     def show_editor(self, entry=None): ...
     def show_list(self): ...
     def show_settings(self): ...
+    def show_stats(self): ...
     def change_settings(self, **changes): ...
 
 
@@ -57,6 +61,8 @@ def test_every_view_builds(app):
         CreateView(app),
         SettingsView(app, back=None),
         MessageView(app, "Fetching your journal from GitHub"),
+        StatsView(app, report(app.entries, now_local())),
+        StatsView(app, report([], now_local())),
     ]
     for view in views:
         assert isinstance(view.build(), ft.Control)
@@ -137,3 +143,17 @@ def test_tokens_follow_the_settings():
 def test_tokens_fall_back_when_a_chosen_font_is_gone():
     tokens = build_tokens(Settings(text_font="Deleted Font"), bundled_fonts())
     assert tokens.text_font == "IM Fell Great Primer"
+
+
+def test_stats_view_shows_a_word_and_its_months(app):
+    app.entries = [
+        Entry.new("the heron and the river", at=datetime(2026, 10, 3, 9).astimezone()),
+        Entry.new("a heron again", at=datetime(2026, 12, 1, 21).astimezone()),
+    ]
+    view = StatsView(app, report(app.entries, datetime(2026, 12, 6, 22).astimezone()))
+    view.build()
+    view.show_word("heron", monthly_usage(app.entries, "heron"))
+    summary = view.lookup_result.controls[0].content.value
+    assert summary.startswith("\u201cheron\u201d: 2 times, first on Saturday 3 October 2026")
+    view.show_word("otter", [])
+    assert "haven\u2019t used" in view.lookup_result.controls[0].content.value

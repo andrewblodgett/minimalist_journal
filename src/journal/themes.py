@@ -60,6 +60,24 @@ THEMES: dict[str, Theme] = {
 DEFAULT_THEME = "black"
 
 
+def mix(start: str, end: str, fraction: float) -> str:
+    """The color `fraction` of the way from `start` to `end`, mixing each sRGB channel."""
+    a, b = _rgb(start), _rgb(end)
+    channels = (round(x + (y - x) * fraction) for x, y in zip(a, b, strict=True))
+    return "#" + "".join(f"{channel:02X}" for channel in channels)
+
+
+def sequential_scale(theme: Theme, steps: int = 4) -> list[str]:
+    """Shades for a heatmap or bars: index 0 (nothing) is the rule color, and each step
+    moves evenly toward the ink color, which is the most."""
+    return [theme.rule] + [mix(theme.rule, theme.ink, step / steps) for step in range(1, steps + 1)]
+
+
+def _rgb(hex_color: str) -> tuple[int, int, int]:
+    digits = hex_color.lstrip("#")
+    return tuple(int(digits[i : i + 2], 16) for i in (0, 2, 4))
+
+
 def _channel(value: int) -> float:
     """sRGB channel (0-255) to linear light, as defined by WCAG 2."""
     c = value / 255
@@ -67,8 +85,7 @@ def _channel(value: int) -> float:
 
 
 def relative_luminance(hex_color: str) -> float:
-    digits = hex_color.lstrip("#")
-    r, g, b = (int(digits[i : i + 2], 16) for i in (0, 2, 4))
+    r, g, b = _rgb(hex_color)
     return 0.2126 * _channel(r) + 0.7152 * _channel(g) + 0.0722 * _channel(b)
 
 

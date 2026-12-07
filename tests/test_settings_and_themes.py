@@ -3,7 +3,7 @@ import json
 import pytest
 
 from journal.settings import RANGES, Settings, load_settings, save_settings
-from journal.themes import THEMES, contrast_ratio
+from journal.themes import THEMES, contrast_ratio, mix, relative_luminance, sequential_scale
 
 
 @pytest.mark.parametrize("theme", THEMES.values(), ids=lambda t: t.name)
@@ -39,3 +39,19 @@ def test_out_of_range_values_are_clamped(tmp_path):
     assert settings.line_height == RANGES["line_height"][0]
     assert settings.column_width == Settings().column_width
     assert settings.theme == "black"
+
+
+def test_mix_runs_between_its_ends():
+    assert mix("#000000", "#FFFFFF", 0) == "#000000"
+    assert mix("#000000", "#FFFFFF", 1) == "#FFFFFF"
+    assert mix("#000000", "#FFFFFF", 0.5) == "#808080"
+
+
+@pytest.mark.parametrize("theme", THEMES.values(), ids=lambda theme: theme.name)
+def test_heatmap_shades_step_steadily_from_rule_to_ink(theme):
+    shades = sequential_scale(theme)
+    assert shades[0] == theme.rule and shades[-1].upper() == theme.ink.upper()
+    lightness = [relative_luminance(shade) for shade in shades]
+    rising = lightness[-1] > lightness[0]
+    assert lightness == sorted(lightness, reverse=not rising)
+    assert len(set(shades)) == len(shades)

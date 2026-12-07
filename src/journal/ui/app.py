@@ -111,6 +111,21 @@ class JournalApp:
         if self.unsynced_changes:
             self.page.run_task(self.sync_now)
 
+    def show_stats(self) -> None:
+        self.when_unlocked(lambda: self.page.run_task(self.open_stats))
+
+    async def open_stats(self) -> None:
+        """Count everything off the UI thread, with a quiet line showing meanwhile."""
+        from journal.stats import report
+        from journal.ui.stats_view import StatsView
+        from journal.ui.unlock import MessageView
+
+        waiting = MessageView(self, "Counting")
+        self.show(waiting)
+        result = await asyncio.to_thread(report, list(self.entries), now_local())
+        if self.view is waiting:
+            self.show(StatsView(self, result))
+
     def show_settings(self) -> None:
         from journal.ui.settings_view import SettingsView
 
