@@ -51,3 +51,7 @@ company = "Minimalist Journal"
 
 [tool.flet.app]
 path = "src"
+
+# Capture mode sends entries to GitHub, so the phone app needs the network.
+[tool.flet.android.permission]
+"android.permission.INTERNET" = true
