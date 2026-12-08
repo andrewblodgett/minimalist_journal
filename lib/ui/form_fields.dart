@@ -1,0 +1,337 @@
+/// The tracker form under an entry: one row per field, filled in with a click.
+/// The desktop and the phone both use it.
+library;
+
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
+
+import '../core/forms.dart';
+import 'look.dart';
+import 'typography.dart';
+import 'widgets.dart';
+
+class TrackerFormView extends StatefulWidget {
+  const TrackerFormView({
+    super.key,
+    required this.fields,
+    required this.values,
+    required this.onChanged,
+  });
+
+  final List<TrackerField> fields;
+  final Map<String, Object?> values;
+
+  /// A field's new value, or null to clear it.
+  final void Function(String fieldId, Object? value) onChanged;
+
+  @override
+  State<TrackerFormView> createState() => _TrackerFormViewState();
+}
+
+class _TrackerFormViewState extends State<TrackerFormView> {
+  bool _open = true;
+
+  @override
+  Widget build(BuildContext context) {
+    final look = Look.of(context);
+    final filled = widget.fields.where((f) => widget.values[f.id] != null).length;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Clickable(
+          onTap: () => setState(() => _open = !_open),
+          builder: (context, hovered, focused) => Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              CapsText(
+                'Trackers',
+                style: look.type.caps.copyWith(color: hovered || focused ? look.colors.ink : null),
+              ),
+              const SizedBox(width: 8),
+              Text(
+                _open ? '−' : '+ $filled of ${widget.fields.length} filled in',
+                style: look.type.caption.copyWith(color: look.colors.faint),
+              ),
+            ],
+          ),
+        ),
+        if (_open) ...[
+          const SizedBox(height: 8),
+          for (final field in widget.fields)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 5),
+              child: _FieldRow(
+                field: field,
+                value: widget.values[field.id],
+                onChanged: (value) => widget.onChanged(field.id, field.accept(value)),
+              ),
+            ),
+        ],
+      ],
+    );
+  }
+}
+
+class _FieldRow extends StatelessWidget {
+  const _FieldRow({required this.field, required this.value, required this.onChanged});
+
+  final TrackerField field;
+  final Object? value;
+  final ValueChanged<Object?> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final look = Look.of(context);
+    final label = Text(field.label, style: look.type.label);
+    final value = this.value;
+    final Widget input = switch (field.kind) {
+      FieldKind.checkbox => _Checkbox(
+        value: value == true,
+        onChanged: (on) => onChanged(on ? true : null),
+      ),
+      FieldKind.scale => _ScaleRow(
+        field: field,
+        value: value is num ? value.round() : null,
+        onChanged: onChanged,
+      ),
+      FieldKind.number => _NumberInput(
+        field: field,
+        value: value is num ? value : null,
+        onChanged: onChanged,
+      ),
+      FieldKind.text => _TextInput(value: value is String ? value : '', onChanged: onChanged),
+      FieldKind.choice => _ChoiceRow(
+        field: field,
+        value: value is String ? value : null,
+        onChanged: onChanged,
+      ),
+    };
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        // Side by side when there is room, else the label above.
+        if (constraints.maxWidth < 420) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [label, const SizedBox(height: 4), input],
+          );
+        }
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            SizedBox(width: 170, child: label),
+            Expanded(
+              child: Align(alignment: Alignment.centerLeft, child: input),
+            ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _Checkbox extends StatelessWidget {
+  const _Checkbox({required this.value, required this.onChanged});
+
+  final bool value;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Look.of(context).colors;
+    return Clickable(
+      onTap: () => onChanged(!value),
+      builder: (context, hovered, focused) => Container(
+        width: 18,
+        height: 18,
+        decoration: BoxDecoration(
+          color: value ? colors.ink : null,
+          borderRadius: BorderRadius.circular(4),
+          border: Border.all(color: value || hovered || focused ? colors.ink : colors.detail),
+        ),
+        child: value ? CustomPaint(painter: _Tick(colors.ground)) : null,
+      ),
+    );
+  }
+}
+
+class _Tick extends CustomPainter {
+  _Tick(this.color);
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final pen = Paint()
+      ..color = color
+      ..strokeWidth = 1.6
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round;
+    canvas.drawPath(
+      Path()
+        ..moveTo(size.width * 0.25, size.height * 0.52)
+        ..lineTo(size.width * 0.43, size.height * 0.7)
+        ..lineTo(size.width * 0.76, size.height * 0.32),
+      pen,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_Tick old) => old.color != color;
+}
+
+/// Each step of the scale as a small square; clicking the chosen one clears it.
+class _ScaleRow extends StatelessWidget {
+  const _ScaleRow({required this.field, required this.value, required this.onChanged});
+
+  final TrackerField field;
+  final int? value;
+  final ValueChanged<Object?> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final look = Look.of(context);
+    return Wrap(
+      spacing: 4,
+      runSpacing: 4,
+      children: [
+        for (var step = field.low; step <= field.high; step++)
+          Clickable(
+            onTap: () => onChanged(step == value ? null : step),
+            builder: (context, hovered, focused) => Container(
+              width: 30,
+              height: 26,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: step == value ? look.colors.ink : (hovered ? look.colors.rule : null),
+                borderRadius: BorderRadius.circular(5),
+                border: Border.all(color: focused ? look.colors.ink : look.colors.rule),
+              ),
+              child: Text(
+                '$step',
+                style: look.type.figureSmall.copyWith(
+                  color: step == value ? look.colors.ground : look.colors.detail,
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class _ChoiceRow extends StatelessWidget {
+  const _ChoiceRow({required this.field, required this.value, required this.onChanged});
+
+  final TrackerField field;
+  final String? value;
+  final ValueChanged<Object?> onChanged;
+
+  @override
+  Widget build(BuildContext context) => Choices<String?>(
+    options: {for (final option in field.options) option: option},
+    selected: value,
+    onSelected: (option) => onChanged(option == value ? null : option),
+  );
+}
+
+/// A text input that reports its value when you press Enter or leave it.
+abstract class _CommittingInput extends StatefulWidget {
+  const _CommittingInput();
+}
+
+abstract class _CommittingState<W extends _CommittingInput> extends State<W> {
+  late final controller = TextEditingController(text: initialText);
+  final focus = FocusNode();
+
+  String get initialText;
+  void commit(String text);
+
+  @override
+  void initState() {
+    super.initState();
+    focus.addListener(() {
+      if (!focus.hasFocus) commit(controller.text);
+    });
+  }
+
+  @override
+  void didUpdateWidget(W oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // Another entry opened: show its value, unless this one is being typed in.
+    if (!focus.hasFocus && controller.text != initialText) controller.text = initialText;
+  }
+
+  @override
+  void dispose() {
+    controller.dispose();
+    focus.dispose();
+    super.dispose();
+  }
+}
+
+class _NumberInput extends _CommittingInput {
+  const _NumberInput({required this.field, required this.value, required this.onChanged});
+
+  final TrackerField field;
+  final num? value;
+  final ValueChanged<Object?> onChanged;
+
+  @override
+  State<_NumberInput> createState() => _NumberInputState();
+}
+
+class _NumberInputState extends _CommittingState<_NumberInput> {
+  @override
+  String get initialText => widget.value == null ? '' : _plain(widget.value!);
+
+  static String _plain(num n) => n == n.roundToDouble() ? '${n.round()}' : '$n';
+
+  @override
+  void commit(String text) => widget.onChanged(num.tryParse(text.trim().replaceAll(',', '.')));
+
+  @override
+  Widget build(BuildContext context) {
+    final look = Look.of(context);
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        BoxedField(
+          controller: controller,
+          focusNode: focus,
+          width: 84,
+          style: look.type.figure,
+          textAlign: TextAlign.end,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true),
+          inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.,\-]'))],
+          onSubmitted: commit,
+        ),
+        if (widget.field.unit.isNotEmpty) ...[
+          const SizedBox(width: 8),
+          Text(widget.field.unit, style: look.type.caption),
+        ],
+      ],
+    );
+  }
+}
+
+class _TextInput extends _CommittingInput {
+  const _TextInput({required this.value, required this.onChanged});
+
+  final String value;
+  final ValueChanged<Object?> onChanged;
+
+  @override
+  State<_TextInput> createState() => _TextInputState();
+}
+
+class _TextInputState extends _CommittingState<_TextInput> {
+  @override
+  String get initialText => widget.value;
+
+  @override
+  void commit(String text) => widget.onChanged(text.trim().isEmpty ? null : text);
+
+  @override
+  Widget build(BuildContext context) =>
+      BoxedField(controller: controller, focusNode: focus, width: 320, onSubmitted: commit);
+}

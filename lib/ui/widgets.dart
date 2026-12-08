@@ -1,0 +1,566 @@
+/// Small building blocks every page uses: text fields, buttons, a toggle, a
+/// stepper, hairlines, and the scrollbar. They are drawn here from Flutter's
+/// widgets layer, in the journal's own look, rather than taken from Material.
+library;
+
+import 'dart:math' as math;
+
+import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
+
+import 'look.dart';
+
+/// Gives [builder] whether the pointer is over it or it has keyboard focus,
+/// and runs [onTap] on a click, Enter or Space.
+class Clickable extends StatefulWidget {
+  const Clickable({super.key, required this.onTap, required this.builder, this.tooltip});
+
+  final VoidCallback? onTap;
+  final Widget Function(BuildContext context, bool hovered, bool focused) builder;
+  final String? tooltip;
+
+  @override
+  State<Clickable> createState() => _ClickableState();
+}
+
+class _ClickableState extends State<Clickable> {
+  bool _hovered = false;
+  bool _focused = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final enabled = widget.onTap != null;
+    Widget result = FocusableActionDetector(
+      enabled: enabled,
+      mouseCursor: enabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
+      onShowHoverHighlight: (on) => setState(() => _hovered = on),
+      onShowFocusHighlight: (on) => setState(() => _focused = on),
+      actions: {
+        ActivateIntent: CallbackAction<ActivateIntent>(onInvoke: (_) => widget.onTap?.call()),
+      },
+      child: GestureDetector(
+        onTap: widget.onTap,
+        behavior: HitTestBehavior.opaque,
+        child: widget.builder(context, _hovered && enabled, _focused),
+      ),
+    );
+    final tip = widget.tooltip;
+    if (tip != null) result = Semantics(tooltip: tip, child: result);
+    return result;
+  }
+}
+
+/// Interface text that does something when clicked: detail color, ink on hover.
+class TextLink extends StatelessWidget {
+  const TextLink(this.label, {super.key, required this.onTap, this.style});
+
+  final String label;
+  final VoidCallback? onTap;
+  final TextStyle? style;
+
+  @override
+  Widget build(BuildContext context) {
+    final look = Look.of(context);
+    final base = style ?? look.type.label.copyWith(color: look.colors.detail);
+    return Clickable(
+      onTap: onTap,
+      builder: (context, hovered, focused) => Text(
+        label,
+        style: base.copyWith(
+          color: hovered || focused ? look.colors.ink : base.color,
+          decoration: focused ? TextDecoration.underline : null,
+          decorationColor: look.colors.ink,
+        ),
+      ),
+    );
+  }
+}
+
+/// A bordered button; [primary] fills it with ink.
+class Button extends StatelessWidget {
+  const Button(this.label, {super.key, required this.onTap, this.primary = false});
+
+  final String label;
+  final VoidCallback? onTap;
+  final bool primary;
+
+  @override
+  Widget build(BuildContext context) {
+    final look = Look.of(context);
+    final colors = look.colors;
+    return Clickable(
+      onTap: onTap,
+      builder: (context, hovered, focused) {
+        final enabled = onTap != null;
+        final fill = primary ? colors.ink : (hovered ? colors.rule : const Color(0x00000000));
+        final text = primary ? colors.ground : (enabled ? colors.ink : colors.faint);
+        return AnimatedContainer(
+          duration: const Duration(milliseconds: 120),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+          decoration: BoxDecoration(
+            color: enabled ? fill : const Color(0x00000000),
+            borderRadius: BorderRadius.circular(6),
+            border: Border.all(
+              color: focused ? colors.ink : (primary ? colors.ink : colors.rule),
+              width: focused ? 1.5 : 1,
+            ),
+          ),
+          child: Opacity(
+            opacity: enabled || !primary ? 1 : 0.5,
+            child: Text(label, style: look.type.label.copyWith(color: text)),
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// A one-pixel line in the theme's rule color.
+class Hairline extends StatelessWidget {
+  const Hairline({super.key, this.vertical = false});
+
+  final bool vertical;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    width: vertical ? 1 : double.infinity,
+    height: vertical ? double.infinity : 1,
+    child: ColoredBox(color: Look.of(context).colors.rule),
+  );
+}
+
+/// An on/off switch, with its label (if any) to the left.
+class Toggle extends StatelessWidget {
+  const Toggle({super.key, this.label, required this.value, required this.onChanged});
+
+  final String? label;
+  final bool value;
+  final ValueChanged<bool>? onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final look = Look.of(context);
+    final colors = look.colors;
+    return Clickable(
+      onTap: onChanged == null ? null : () => onChanged!(!value),
+      builder: (context, hovered, focused) => Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (label != null) ...[
+            Flexible(child: Text(label!, style: look.type.label)),
+            const SizedBox(width: 12),
+          ],
+          AnimatedContainer(
+            duration: const Duration(milliseconds: 140),
+            width: 32,
+            height: 18,
+            padding: const EdgeInsets.all(2),
+            alignment: value ? Alignment.centerRight : Alignment.centerLeft,
+            decoration: BoxDecoration(
+              color: value ? colors.ink : colors.rule,
+              borderRadius: BorderRadius.circular(9),
+              border: focused ? Border.all(color: colors.detail) : null,
+            ),
+            child: Container(
+              width: 14,
+              height: 14,
+              decoration: BoxDecoration(
+                color: value ? colors.ground : colors.detail,
+                shape: BoxShape.circle,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// A number with − and + on either side, for settings with a range.
+class Stepper extends StatelessWidget {
+  const Stepper({
+    super.key,
+    required this.value,
+    required this.onChanged,
+    required this.step,
+    required this.min,
+    required this.max,
+    this.format,
+  });
+
+  final num value;
+  final ValueChanged<num> onChanged;
+  final num step;
+  final num min;
+  final num max;
+  final String Function(num)? format;
+
+  @override
+  Widget build(BuildContext context) {
+    final look = Look.of(context);
+    Widget sign(String text, num to) => Clickable(
+      onTap: to < min || to > max ? null : () => onChanged(to),
+      builder: (context, hovered, focused) => Container(
+        width: 26,
+        height: 26,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: hovered ? look.colors.rule : null,
+          borderRadius: BorderRadius.circular(5),
+        ),
+        child: Text(
+          text,
+          style: look.type.label.copyWith(
+            color: to < min || to > max ? look.colors.faint : look.colors.ink,
+          ),
+        ),
+      ),
+    );
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        sign('−', _round(value - step)),
+        SizedBox(
+          width: 56,
+          child: Text(
+            format?.call(value) ?? '$value',
+            textAlign: TextAlign.center,
+            style: look.type.figure,
+          ),
+        ),
+        sign('+', _round(value + step)),
+      ],
+    );
+  }
+
+  /// Avoid 1.5500000001 after a few steps of 0.05.
+  num _round(num n) => n is int ? n : (n * 1000).round() / 1000;
+}
+
+/// One choice out of a few, as a row of words; the chosen one in ink.
+class Choices<T> extends StatelessWidget {
+  const Choices({
+    super.key,
+    required this.options,
+    required this.selected,
+    required this.onSelected,
+  });
+
+  final Map<T, String> options;
+  final T selected;
+  final ValueChanged<T> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final look = Look.of(context);
+    return Wrap(
+      spacing: 4,
+      runSpacing: 4,
+      children: [
+        for (final MapEntry(key: value, value: label) in options.entries)
+          Clickable(
+            onTap: () => onSelected(value),
+            builder: (context, hovered, focused) => Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              decoration: BoxDecoration(
+                color: value == selected ? look.colors.mark : (hovered ? look.colors.rule : null),
+                borderRadius: BorderRadius.circular(5),
+                border: focused ? Border.all(color: look.colors.detail) : null,
+              ),
+              child: Text(
+                label,
+                style: look.type.label.copyWith(
+                  color: value == selected ? look.colors.ink : look.colors.detail,
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+/// Text input: Flutter's EditableText with the mouse and keyboard selection a
+/// desktop expects (click, drag, double-click a word, shift-click), a hint, and
+/// a small right-click menu.
+class PlainField extends StatefulWidget {
+  const PlainField({
+    super.key,
+    required this.controller,
+    required this.focusNode,
+    required this.style,
+    this.hint,
+    this.hintStyle,
+    this.maxLines = 1,
+    this.obscure = false,
+    this.autofocus = false,
+    this.onChanged,
+    this.onSubmitted,
+    this.textAlign = TextAlign.start,
+    this.keyboardType,
+    this.inputFormatters,
+  });
+
+  final TextEditingController controller;
+  final FocusNode focusNode;
+  final TextStyle style;
+  final String? hint;
+  final TextStyle? hintStyle;
+
+  /// Null grows with the text.
+  final int? maxLines;
+  final bool obscure;
+  final bool autofocus;
+  final ValueChanged<String>? onChanged;
+  final ValueChanged<String>? onSubmitted;
+  final TextAlign textAlign;
+  final TextInputType? keyboardType;
+  final List<TextInputFormatter>? inputFormatters;
+
+  @override
+  State<PlainField> createState() => _PlainFieldState();
+}
+
+class _PlainFieldState extends State<PlainField>
+    implements TextSelectionGestureDetectorBuilderDelegate {
+  final _editable = GlobalKey<EditableTextState>();
+  late final _gestures = TextSelectionGestureDetectorBuilder(delegate: this);
+
+  @override
+  GlobalKey<EditableTextState> get editableTextKey => _editable;
+
+  @override
+  bool get forcePressEnabled => false;
+
+  @override
+  bool get selectionEnabled => true;
+
+  @override
+  Widget build(BuildContext context) {
+    final look = Look.of(context);
+    final hint = widget.hint;
+    final editable = EditableText(
+      key: _editable,
+      controller: widget.controller,
+      focusNode: widget.focusNode,
+      style: widget.style,
+      cursorColor: look.colors.ink,
+      backgroundCursorColor: look.colors.faint,
+      selectionColor: look.colors.mark,
+      cursorWidth: 1.5,
+      maxLines: widget.obscure ? 1 : widget.maxLines,
+      obscureText: widget.obscure,
+      autofocus: widget.autofocus,
+      textAlign: widget.textAlign,
+      keyboardType:
+          widget.keyboardType ??
+          (widget.maxLines == 1 ? TextInputType.text : TextInputType.multiline),
+      inputFormatters: widget.inputFormatters,
+      onChanged: widget.onChanged,
+      onSubmitted: widget.onSubmitted,
+      rendererIgnoresPointer: true,
+      selectionControls: emptyTextSelectionControls,
+      contextMenuBuilder: (context, state) => _ContextMenu(state: state),
+    );
+    return MouseRegion(
+      cursor: SystemMouseCursors.text,
+      child: _gestures.buildGestureDetector(
+        behavior: HitTestBehavior.translucent,
+        child: hint == null
+            ? editable
+            : Stack(
+                children: [
+                  ListenableBuilder(
+                    listenable: widget.controller,
+                    builder: (context, _) => widget.controller.text.isEmpty
+                        ? Text(
+                            hint,
+                            textAlign: widget.textAlign,
+                            style:
+                                widget.hintStyle ?? widget.style.copyWith(color: look.colors.faint),
+                          )
+                        : const SizedBox.shrink(),
+                  ),
+                  editable,
+                ],
+              ),
+      ),
+    );
+  }
+}
+
+/// A one-line [PlainField] in a hairline box that darkens while it has focus:
+/// the text inputs of Settings and the tracker form.
+class BoxedField extends StatefulWidget {
+  const BoxedField({
+    super.key,
+    required this.controller,
+    this.focusNode,
+    this.style,
+    this.hint,
+    this.width,
+    this.obscure = false,
+    this.onChanged,
+    this.onSubmitted,
+    this.textAlign = TextAlign.start,
+    this.keyboardType,
+    this.inputFormatters,
+  });
+
+  final TextEditingController controller;
+
+  /// Made and kept by the field when not given.
+  final FocusNode? focusNode;
+
+  /// The interface's label style when not given.
+  final TextStyle? style;
+  final String? hint;
+
+  /// Fills the available width when null.
+  final double? width;
+  final bool obscure;
+  final ValueChanged<String>? onChanged;
+  final ValueChanged<String>? onSubmitted;
+  final TextAlign textAlign;
+  final TextInputType? keyboardType;
+  final List<TextInputFormatter>? inputFormatters;
+
+  @override
+  State<BoxedField> createState() => _BoxedFieldState();
+}
+
+class _BoxedFieldState extends State<BoxedField> {
+  FocusNode? _ownFocus;
+
+  FocusNode get _focus => widget.focusNode ?? (_ownFocus ??= FocusNode());
+
+  @override
+  void dispose() {
+    _ownFocus?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final look = Look.of(context);
+    return ListenableBuilder(
+      listenable: _focus,
+      builder: (context, child) => Container(
+        width: widget.width,
+        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(5),
+          border: Border.all(color: _focus.hasFocus ? look.colors.detail : look.colors.rule),
+        ),
+        child: child,
+      ),
+      child: PlainField(
+        controller: widget.controller,
+        focusNode: _focus,
+        style: widget.style ?? look.type.label,
+        hint: widget.hint,
+        obscure: widget.obscure,
+        onChanged: widget.onChanged,
+        onSubmitted: widget.onSubmitted,
+        textAlign: widget.textAlign,
+        keyboardType: widget.keyboardType,
+        inputFormatters: widget.inputFormatters,
+      ),
+    );
+  }
+}
+
+/// Cut, copy, paste and select all, at the pointer.
+class _ContextMenu extends StatelessWidget {
+  const _ContextMenu({required this.state});
+
+  final EditableTextState state;
+
+  static const _labels = {
+    ContextMenuButtonType.cut: 'Cut',
+    ContextMenuButtonType.copy: 'Copy',
+    ContextMenuButtonType.paste: 'Paste',
+    ContextMenuButtonType.selectAll: 'Select all',
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final look = Look.of(context);
+    final items = state.contextMenuButtonItems.where((item) => _labels.containsKey(item.type));
+    return CustomSingleChildLayout(
+      delegate: _AtPoint(state.contextMenuAnchors.primaryAnchor),
+      child: Container(
+        width: 160,
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        decoration: BoxDecoration(
+          color: look.colors.ground,
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: look.colors.rule),
+          boxShadow: const [
+            BoxShadow(color: Color(0x33000000), blurRadius: 16, offset: Offset(0, 4)),
+          ],
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (final item in items)
+              Clickable(
+                onTap: item.onPressed,
+                builder: (context, hovered, focused) => Container(
+                  color: hovered || focused ? look.colors.mark : null,
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+                  child: Text(_labels[item.type]!, style: look.type.label),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _AtPoint extends SingleChildLayoutDelegate {
+  _AtPoint(this.point);
+
+  final Offset point;
+
+  @override
+  BoxConstraints getConstraintsForChild(BoxConstraints constraints) => constraints.loosen();
+
+  @override
+  Offset getPositionForChild(Size size, Size childSize) => Offset(
+    math.min(point.dx, math.max(0, size.width - childSize.width - 8)),
+    math.min(point.dy, math.max(0, size.height - childSize.height - 8)),
+  );
+
+  @override
+  bool shouldRelayout(_AtPoint oldDelegate) => point != oldDelegate.point;
+}
+
+/// Thin scrollbars in the theme's colors, and drag-to-scroll with a mouse off
+/// (a desktop selects text by dragging).
+class JournalScrollBehavior extends ScrollBehavior {
+  const JournalScrollBehavior();
+
+  @override
+  Set<PointerDeviceKind> get dragDevices => {PointerDeviceKind.touch, PointerDeviceKind.trackpad};
+
+  @override
+  Widget buildScrollbar(BuildContext context, Widget child, ScrollableDetails details) {
+    if (details.direction == AxisDirection.left || details.direction == AxisDirection.right) {
+      return child;
+    }
+    final look = Look.of(context);
+    return RawScrollbar(
+      controller: details.controller,
+      thumbColor: look.colors.faint.withValues(alpha: 0.5),
+      radius: const Radius.circular(3),
+      thickness: 6,
+      minThumbLength: 36,
+      crossAxisMargin: 2,
+      child: child,
+    );
+  }
+}

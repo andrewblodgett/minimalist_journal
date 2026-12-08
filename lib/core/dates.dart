@@ -52,3 +52,59 @@ String hourName(int hour) {
 String isoDay(DateTime day) =>
     '${day.year.toString().padLeft(4, '0')}-${day.month.toString().padLeft(2, '0')}-'
     '${day.day.toString().padLeft(2, '0')}';
+
+/// The day [text] names, for "Go to a date": `2024-03-05`, `2024-03`, `today`,
+/// `yesterday`, `5 March 2024`, `March 5, 2024`, `5 mar` or `march` (the year
+/// defaults to the most recent such day). Null if it names no day.
+DateTime? parseDay(String text, DateTime today) {
+  final words = text.trim().toLowerCase().replaceAll(',', ' ').split(RegExp(r'\s+'))
+    ..removeWhere((word) => word.isEmpty);
+  if (words.isEmpty) return null;
+  final todayDay = DateTime.utc(today.year, today.month, today.day);
+  if (words.length == 1 && words[0] == 'today') return todayDay;
+  if (words.length == 1 && words[0] == 'yesterday') {
+    return todayDay.subtract(const Duration(days: 1));
+  }
+
+  final iso = RegExp(r'^(\d{4})-(\d{1,2})(?:-(\d{1,2}))?$').firstMatch(words.join());
+  if (iso != null) {
+    return _validDay(int.parse(iso[1]!), int.parse(iso[2]!), int.parse(iso[3] ?? '1'));
+  }
+
+  int? month, day, year;
+  for (final word in words) {
+    final number = int.tryParse(word);
+    final named = _monthNamed(word);
+    if (named != null && month == null) {
+      month = named;
+    } else if (number != null && number > 31 && year == null) {
+      year = number;
+    } else if (number != null && day == null) {
+      day = number;
+    } else {
+      return null;
+    }
+  }
+  if (month == null) return null;
+  if (year == null) {
+    // The most recent such day: "5 December" in early December means last year's.
+    final thisYear = _validDay(todayDay.year, month, day ?? 1);
+    if (thisYear == null) return null;
+    return thisYear.isAfter(todayDay) ? _validDay(todayDay.year - 1, month, day ?? 1) : thisYear;
+  }
+  return _validDay(year, month, day ?? 1);
+}
+
+int? _monthNamed(String word) {
+  if (word.length < 3) return null;
+  for (var i = 0; i < _months.length; i++) {
+    if (_months[i].toLowerCase().startsWith(word)) return i + 1;
+  }
+  return null;
+}
+
+DateTime? _validDay(int year, int month, int day) {
+  if (month < 1 || month > 12 || day < 1) return null;
+  final date = DateTime.utc(year, month, day);
+  return date.month == month ? date : null; // 31 April is not a day
+}

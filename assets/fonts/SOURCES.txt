@@ -1,0 +1,16 @@
+Written by tool/build_fonts.dart from these Fontsource packages (weight 400; subsets latin, and latin-ext as "<name> Ext").
+Every font is under the SIL Open Font License 1.1; see licenses/.
+
+@fontsource/im-fell-great-primer@5.3.1
+@fontsource/newsreader@5.3.1
+@fontsource/eb-garamond@5.3.1
+@fontsource/literata@5.3.1
+@fontsource/source-serif-4@5.3.2
+@fontsource/ia-writer-quattro@5.3.1
+@fontsource/atkinson-hyperlegible-next@5.3.1
+@fontsource/ibm-plex-sans@5.3.1
+@fontsource/instrument-sans@5.3.1
+@fontsource/monaspace-xenon@5.3.1
+@fontsource/monaspace-argon@5.3.1
+@fontsource/ibm-plex-mono@5.3.2
+@fontsource/ia-writer-mono@5.3.1

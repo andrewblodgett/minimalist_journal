@@ -1,0 +1,302 @@
+/// The entry open in the editor, and saving it.
+///
+/// Text is saved two seconds after you stop typing, on Ctrl+S, and when you
+/// switch entries, leave the Write page or close the window. A new page is not
+/// saved until it has some text. If sync brings in another computer's edit of
+/// the open entry, the editor shows it when nothing typed here is unsaved;
+/// otherwise the next save keeps both versions (see Vault.saveEdit).
+library;
+
+import 'dart:async';
+
+import 'package:flutter/widgets.dart';
+
+import '../core/dates.dart';
+import '../core/entry.dart';
+import '../core/moment.dart';
+import '../core/prompts.dart';
+import '../core/search.dart';
+import '../core/text.dart';
+import 'journal.dart';
+
+const autosaveDelay = Duration(seconds: 2);
+
+class EditorSession extends ChangeNotifier {
+  EditorSession(this.journal) {
+    controller.addListener(_onEdit);
+    journal.addListener(_onJournalChanged);
+    newEntry();
+  }
+
+  final Journal journal;
+  final controller = TextEditingController();
+  final focus = FocusNode(debugLabel: 'editor');
+
+  /// Null for a new page that has not been saved yet.
+  Entry? get entry => _entry;
+  Entry? _entry;
+
+  /// The blob SHA of the entry's file as this editor last saw it, so a save can
+  /// tell when sync replaced the file in the meantime.
+  String? _onDisk;
+
+  /// When a new page was opened: its date until it is saved.
+  Moment get started => _entry?.created ?? _started;
+  Moment _started = Moment.now();
+
+  /// Today's prompt, shown on an empty new page and kept with the entry.
+  String? get prompt => _entry == null ? _prompt : _entry!.prompt;
+  String? _prompt;
+
+  /// Where the entry was written. For a new page it arrives a moment after
+  /// opening (GeoClue can take a few seconds).
+  Location? get location => _entry?.location ?? _location;
+  Location? _location;
+
+  /// The tracker form's values for this entry, by field id.
+  Map<String, Object?> get trackers => _entry?.trackers ?? _trackers;
+  Map<String, Object?> _trackers = {};
+
+  bool get dirty => _dirty;
+  bool _dirty = false;
+
+  /// "saved 9:14", or empty while typing.
+  String get status => _status;
+  String _status = '';
+
+  /// True from a keystroke until the mouse moves: the page's surroundings fade.
+  bool get typing => _typing;
+  bool _typing = false;
+
+  int get words => _words;
+  int _words = 0;
+
+  Timer? _autosave;
+  bool _settingText = false;
+  int _locating = 0;
+
+  // --- opening ---
+
+  /// A blank page.
+  void newEntry() {
+    save();
+    _entry = null;
+    _onDisk = null;
+    _started = Moment.now();
+    _prompt = journal.prompts.isEmpty ? null : promptFor(_started.wall, journal.prompts);
+    _location = null;
+    _trackers = {};
+    _setText('');
+    _status = '';
+    notifyListeners();
+    _stampLocation();
+  }
+
+  void open(Entry entry) {
+    if (entry.id == _entry?.id) return;
+    save();
+    _entry = entry;
+    _onDisk = journal.vault?.fileSha(entry.id);
+    _setText(entry.body);
+    _status = '';
+    notifyListeners();
+  }
+
+  void _setText(String text) {
+    _settingText = true;
+    controller.value = TextEditingValue(
+      text: text,
+      selection: TextSelection.collapsed(offset: text.length),
+    );
+    _settingText = false;
+    _words = wordCount(text);
+    _dirty = false;
+    _updateFind();
+  }
+
+  Future<void> _stampLocation() async {
+    final request = ++_locating;
+    final found = await journal.locate();
+    if (request != _locating || found == null) return; // another page was opened since
+    final saved = _entry;
+    if (saved == null) {
+      _location = found;
+    } else if (saved.location == null) {
+      // Saved before the fix arrived: still the place it was started.
+      _entry = saved.copyWith(location: found);
+      _onDisk = journal.vault!.saveEdit(_entry!, _onDisk);
+      journal.entrySaved(_entry!);
+    }
+    notifyListeners();
+  }
+
+  // --- typing and saving ---
+
+  void _onEdit() {
+    if (_settingText) return;
+    final text = controller.text;
+    final changed = _entry == null ? text.isNotEmpty : text != _entry!.body;
+    _updateFind();
+    if (!changed && !_dirty) return; // only the selection moved
+    _dirty = true;
+    _words = wordCount(text);
+    _status = '';
+    _typing = true;
+    _autosave?.cancel();
+    _autosave = Timer(autosaveDelay, save);
+    notifyListeners();
+  }
+
+  void stopTyping() {
+    if (!_typing) return;
+    _typing = false;
+    notifyListeners();
+  }
+
+  void save() {
+    _autosave?.cancel();
+    final vault = journal.vault;
+    if (!_dirty || vault == null) return;
+    final body = controller.text;
+    final current = _entry;
+    if (current == null && body.trim().isEmpty) return; // nothing written yet
+    final saved = current == null
+        ? Entry.create(
+            body: body,
+            prompt: _prompt,
+            at: _started,
+            location: _location,
+            trackers: _trackers,
+          )
+        : current.edited(body);
+    _onDisk = vault.saveEdit(saved, _onDisk);
+    _entry = saved;
+    _dirty = false;
+    _status = 'saved ${clockTime(saved.modified.wall)}';
+    journal.entrySaved(saved);
+    notifyListeners();
+  }
+
+  /// Fill in one field of the tracker form.
+  void setTracker(String fieldId, Object? value) {
+    final values = {...trackers};
+    if (value == null) {
+      values.remove(fieldId);
+    } else {
+      values[fieldId] = value;
+    }
+    final current = _entry;
+    if (current == null) {
+      _trackers = values;
+      if (controller.text.trim().isNotEmpty) {
+        _dirty = true;
+        save();
+      }
+    } else {
+      _entry = current.copyWith(trackers: values, modified: Moment.now());
+      _onDisk = journal.vault!.saveEdit(_entry!, _onDisk);
+      journal.entrySaved(_entry!);
+    }
+    notifyListeners();
+  }
+
+  /// Correct where this entry was written: a spot set by hand ("manual"), or
+  /// the home spot ("home").
+  void setLocation(Location spot) {
+    final current = _entry;
+    if (current == null) {
+      _location = spot;
+      _locating++; // a fix still on its way must not replace this
+    } else {
+      _entry = current.copyWith(location: spot, modified: Moment.now());
+      _onDisk = journal.vault!.saveEdit(_entry!, _onDisk);
+      journal.entrySaved(_entry!);
+    }
+    notifyListeners();
+  }
+
+  /// Delete the open entry and start a blank page.
+  void deleteEntry() {
+    final current = _entry;
+    _dirty = false;
+    if (current != null) journal.entryDeleted(current.id);
+    _entry = null;
+    newEntry();
+  }
+
+  void _onJournalChanged() {
+    final current = _entry;
+    final unlocked = journal.unlocked;
+    if (current == null || _dirty || unlocked == null) return;
+    final newer = unlocked.newerVersion(current.id, _onDisk);
+    if (newer == null) return;
+    final (entry, sha) = newer;
+    _entry = entry;
+    _onDisk = sha;
+    _setText(entry.body);
+    notifyListeners();
+  }
+
+  // --- find in this entry ---
+
+  bool get findOpen => _findOpen;
+  bool _findOpen = false;
+  String get findQuery => _findQuery;
+  String _findQuery = '';
+  List<Span> get matches => _matches;
+  List<Span> _matches = const [];
+  int get currentMatch => _currentMatch;
+  int _currentMatch = 0;
+
+  void openFind() {
+    _findOpen = true;
+    final selection = controller.selection;
+    if (selection.isValid && !selection.isCollapsed) {
+      setFindQuery(selection.textInside(controller.text));
+    }
+    notifyListeners();
+  }
+
+  void closeFind() {
+    _findOpen = false;
+    _findQuery = '';
+    _matches = const [];
+    notifyListeners();
+  }
+
+  void setFindQuery(String query) {
+    _findQuery = query;
+    _currentMatch = 0;
+    _updateFind();
+    _selectMatch();
+    notifyListeners();
+  }
+
+  void nextMatch(int step) {
+    if (_matches.isEmpty) return;
+    _currentMatch = (_currentMatch + step) % _matches.length;
+    _selectMatch();
+    notifyListeners();
+  }
+
+  void _updateFind() {
+    _matches = _findQuery.isEmpty ? const [] : matchSpans(controller.text, _findQuery);
+    if (_currentMatch >= _matches.length) _currentMatch = 0;
+  }
+
+  void _selectMatch() {
+    if (_matches.isEmpty) return;
+    final (start, end) = _matches[_currentMatch];
+    controller.selection = TextSelection(baseOffset: start, extentOffset: end);
+  }
+
+  @override
+  void dispose() {
+    save();
+    _autosave?.cancel();
+    journal.removeListener(_onJournalChanged);
+    controller.dispose();
+    focus.dispose();
+    super.dispose();
+  }
+}

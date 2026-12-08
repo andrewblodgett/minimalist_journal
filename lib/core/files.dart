@@ -14,13 +14,17 @@ import 'package:crypto/crypto.dart' show Digest, sha1;
 /// temporary file is then renamed over the target (a rename within one filesystem is
 /// atomic). A crash at any point leaves the previous version intact. Because the
 /// rename always creates a new inode, any rewrite is visible in the file's stat.
-void writeAtomic(String path, List<int> data) {
+///
+/// A [private] file is made readable by you alone (mode 600) before anything is
+/// written to it: for files that hold a token.
+void writeAtomic(String path, List<int> data, {bool private = false}) {
   final target = File(path);
   target.parent.createSync(recursive: true);
   final name = target.uri.pathSegments.last;
   final temp = File('${target.parent.path}/.$name.${_randomSuffix()}.tmp');
   try {
     final handle = temp.openSync(mode: FileMode.writeOnly);
+    if (private) Process.runSync('chmod', ['600', temp.path]);
     try {
       handle.writeFromSync(data);
       handle.flushSync();

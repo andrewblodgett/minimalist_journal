@@ -27,3 +27,103 @@ dev_dependencies:
 
 flutter:
   uses-material-design: false
+  assets:
+    - assets/prompts.txt
+  # fonts: begin (written by tool/build_fonts.dart)
+  fonts:
+    - family: IM Fell Great Primer
+      fonts:
+        - asset: assets/fonts/im-fell-great-primer-latin-normal.ttf
+        - asset: assets/fonts/im-fell-great-primer-latin-italic.ttf
+          style: italic
+    - family: Newsreader
+      fonts:
+        - asset: assets/fonts/newsreader-latin-normal.ttf
+        - asset: assets/fonts/newsreader-latin-italic.ttf
+          style: italic
+    - family: Newsreader Ext
+      fonts:
+        - asset: assets/fonts/newsreader-latin-ext-normal.ttf
+        - asset: assets/fonts/newsreader-latin-ext-italic.ttf
+          style: italic
+    - family: EB Garamond
+      fonts:
+        - asset: assets/fonts/eb-garamond-latin-normal.ttf
+        - asset: assets/fonts/eb-garamond-latin-italic.ttf
+          style: italic
+    - family: EB Garamond Ext
+      fonts:
+        - asset: assets/fonts/eb-garamond-latin-ext-normal.ttf
+        - asset: assets/fonts/eb-garamond-latin-ext-italic.ttf
+          style: italic
+    - family: Literata
+      fonts:
+        - asset: assets/fonts/literata-latin-normal.ttf
+        - asset: assets/fonts/literata-latin-italic.ttf
+          style: italic
+    - family: Literata Ext
+      fonts:
+        - asset: assets/fonts/literata-latin-ext-normal.ttf
+        - asset: assets/fonts/literata-latin-ext-italic.ttf
+          style: italic
+    - family: Source Serif 4
+      fonts:
+        - asset: assets/fonts/source-serif-4-latin-normal.ttf
+        - asset: assets/fonts/source-serif-4-latin-italic.ttf
+          style: italic
+    - family: Source Serif 4 Ext
+      fonts:
+        - asset: assets/fonts/source-serif-4-latin-ext-normal.ttf
+        - asset: assets/fonts/source-serif-4-latin-ext-italic.ttf
+          style: italic
+    - family: iA Writer Quattro
+      fonts:
+        - asset: assets/fonts/ia-writer-quattro-latin-normal.ttf
+        - asset: assets/fonts/ia-writer-quattro-latin-italic.ttf
+          style: italic
+    - family: Atkinson Hyperlegible Next
+      fonts:
+        - asset: assets/fonts/atkinson-hyperlegible-next-latin-normal.ttf
+        - asset: assets/fonts/atkinson-hyperlegible-next-latin-italic.ttf
+          style: italic
+    - family: Atkinson Hyperlegible Next Ext
+      fonts:
+        - asset: assets/fonts/atkinson-hyperlegible-next-latin-ext-normal.ttf
+        - asset: assets/fonts/atkinson-hyperlegible-next-latin-ext-italic.ttf
+          style: italic
+    - family: IBM Plex Sans
+      fonts:
+        - asset: assets/fonts/ibm-plex-sans-latin-normal.ttf
+        - asset: assets/fonts/ibm-plex-sans-latin-italic.ttf
+          style: italic
+    - family: IBM Plex Sans Ext
+      fonts:
+        - asset: assets/fonts/ibm-plex-sans-latin-ext-normal.ttf
+        - asset: assets/fonts/ibm-plex-sans-latin-ext-italic.ttf
+          style: italic
+    - family: Instrument Sans
+      fonts:
+        - asset: assets/fonts/instrument-sans-latin-normal.ttf
+        - asset: assets/fonts/instrument-sans-latin-italic.ttf
+          style: italic
+    - family: Instrument Sans Ext
+      fonts:
+        - asset: assets/fonts/instrument-sans-latin-ext-normal.ttf
+        - asset: assets/fonts/instrument-sans-latin-ext-italic.ttf
+          style: italic
+    - family: Monaspace Xenon
+      fonts:
+        - asset: assets/fonts/monaspace-xenon-latin-normal.ttf
+    - family: Monaspace Argon
+      fonts:
+        - asset: assets/fonts/monaspace-argon-latin-normal.ttf
+    - family: IBM Plex Mono
+      fonts:
+        - asset: assets/fonts/ibm-plex-mono-latin-normal.ttf
+    - family: IBM Plex Mono Ext
+      fonts:
+        - asset: assets/fonts/ibm-plex-mono-latin-ext-normal.ttf
+    - family: iA Writer Mono
+      fonts:
+        - asset: assets/fonts/ia-writer-mono-latin-normal.ttf
+  # fonts: end
