@@ -10,6 +10,8 @@ import 'dart:math';
 import 'package:journal/core/crypto.dart' as crypto;
 import 'package:journal/core/entry.dart';
 import 'package:journal/core/moment.dart';
+import 'package:journal/core/search.dart';
+import 'package:journal/core/stats.dart';
 import 'package:journal/core/vault.dart';
 
 const _sizes = [247, 3650];
@@ -84,12 +86,22 @@ Future<void> main() async {
       watch.reset();
       await again.loadAll();
       final cachedMs = _ms(watch);
+      // One keystroke in the sidebar's search: every entry searched again.
+      watch.reset();
+      search(first.entries, 'river');
+      final searchMs = _ms(watch);
+      // The Numbers page, worked out in the background while the page shows.
+      watch.reset();
+      report(first.entries, Moment.now());
+      final reportMs = _ms(watch);
       stdout.writeln('\n$size entries (${first.entries.fold(0, (n, e) => n + e.words)} words)');
       stdout.writeln('  seal and save, per entry:     ${sealMs.toStringAsFixed(2)} ms');
       stdout.writeln('  open one entry, one core:     ${openMs.toStringAsFixed(2)} ms');
       stdout.writeln('  load all (background cores):  ${loadMs.toStringAsFixed(0)} ms');
       stdout.writeln('  reload, nothing changed:      ${reloadMs.toStringAsFixed(1)} ms');
       stdout.writeln('  unlock with the cache:        ${cachedMs.toStringAsFixed(0)} ms');
+      stdout.writeln('  search, one keystroke:        ${searchMs.toStringAsFixed(1)} ms');
+      stdout.writeln('  Numbers page report:          ${reportMs.toStringAsFixed(0)} ms');
     }
   } finally {
     temp.deleteSync(recursive: true);

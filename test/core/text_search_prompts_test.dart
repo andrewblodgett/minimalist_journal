@@ -18,6 +18,29 @@ void main() {
     ]);
   });
 
+  test('the word scanners agree with their regular expressions', () {
+    const samples = [
+      "Don't panic — it's 3 o'clock, well-known fact.",
+      'Curly ’quotes’ don’t matter, nor do -dashes- or trailing\' marks\'',
+      'İstanbul’s café — naïve, ÉTÉ x2 _under_ Ⅻ² ÆØÅ',
+      'Ελληνικά, русский, 日本語のテキスト, עברית, العربية',
+      'emoji 🙂 between words, and 𝔉𝔯𝔞𝔨𝔱𝔲𝔯 outside the BMP',
+      'tabs\tand\nnew lines\u00a0no-break\u2003em space\u3000ideographic',
+      "a--b a'-b a' 'b -a- a-'b x'y-z",
+      '',
+      '   ',
+    ];
+    for (final text in samples) {
+      final expected = [
+        for (final match in wordPattern.allMatches(text.replaceAll(rightSingleQuote, "'")))
+          match.group(0)!.toLowerCase(),
+      ];
+      expect(tokenize(text), expected, reason: text);
+      final trimmed = text.trim();
+      expect(wordCount(text), trimmed.isEmpty ? 0 : trimmed.split(RegExp(r'\s+')).length);
+    }
+  });
+
   test('preview takes the first non-blank line', () {
     expect(preview('\n\n  Hello there  \nsecond'), 'Hello there');
     expect(preview('x' * 200, limit: 10), '${'x' * 9}…');
