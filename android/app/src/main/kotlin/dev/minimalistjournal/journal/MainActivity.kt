@@ -82,15 +82,16 @@ class MainActivity : FlutterActivity() {
     /** The file's bytes, or null when it is far too big to be a pairing file. */
     private fun readSmallFile(uri: Uri): ByteArray? {
         val input = contentResolver.openInputStream(uri) ?: return null
-        input.use {
+        return input.use {
             val bytes = ByteArrayOutputStream()
             val buffer = ByteArray(8192)
-            while (true) {
-                val count = it.read(buffer)
-                if (count < 0) return bytes.toByteArray()
+            var count = it.read(buffer)
+            while (count >= 0) {
                 bytes.write(buffer, 0, count)
                 if (bytes.size() > MAX_PAIRING_BYTES) return null
+                count = it.read(buffer)
             }
+            bytes.toByteArray()
         }
     }
 
