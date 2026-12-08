@@ -116,7 +116,7 @@ def test_import_legacy_verifies_then_offers_deletion(tmp_path):
 
     assert code == 0, console.text
     assert "Imported 2 entries" in console.text
-    assert "unencrypted .txt" in console.text
+    assert "Unencrypted .txt files among them: 1" in console.text
     assert list(old.iterdir()) == []
     entries = Vault.open(root).unlock(PASSPHRASE).load_all().entries
     assert [entry.body for entry in entries] == ["untitled thoughts", "First line.\nSecond line."]
@@ -137,7 +137,7 @@ def test_import_twice_adds_nothing_the_second_time(tmp_path):
 
     assert code == 0
     assert "Imported 0 entries" in console.text
-    assert "1 were already in the journal" in console.text
+    assert "Skipped 1 entry already in the journal" in console.text
     assert len(Vault.open(root).entry_paths()) == 1
     assert len(list(old.iterdir())) == 1  # kept, as asked
 

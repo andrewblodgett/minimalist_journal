@@ -1,3 +1,4 @@
+from importlib import resources
 from pathlib import Path
 
 from journal.fonts import (
@@ -13,6 +14,13 @@ from journal.fonts import (
     user_fonts,
 )
 from journal.settings import DEFAULT_DETAIL_FONT, DEFAULT_TEXT_FONT
+
+
+def test_bundled_fonts_live_inside_the_package():
+    # Only the `journal` package goes into the installed app (see pyproject.toml), so
+    # fonts kept anywhere else would be missing after `uv tool install`.
+    package = Path(str(resources.files("journal")))
+    assert bundled_fonts_dir().is_relative_to(package)
 
 
 def test_every_bundled_font_file_is_present_with_its_license():

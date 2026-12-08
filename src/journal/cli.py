@@ -170,11 +170,12 @@ def cmd_import_legacy(root: Path, folders: list[Path], console: Console) -> int:
     skipped = len(scan.entries) - len(to_import)
     console.say(f"Imported {len(imported)} entries and checked each one.")
     if skipped:
-        console.say(f"{skipped} were already in the journal.")
+        console.say(f"Skipped {count(skipped, 'entry', 'entries')} already in the journal.")
     if scan.duplicates:
-        console.say(f"{len(scan.duplicates)} files were copies of another old entry.")
+        repeats = count(len(scan.duplicates), "file")
+        console.say(f"Skipped {repeats} that repeated another old entry.")
     if scan.failed:
-        console.say(f"{len(scan.failed)} files could not be read and were left alone:")
+        console.say(f"Left alone {count(len(scan.failed), 'file')} that could not be read:")
         for path in scan.failed:
             console.say(f"  {path}")
 
@@ -188,15 +189,15 @@ def offer_to_delete_originals(paths: list[Path], console: Console) -> None:
     plaintext = [path for path in paths if path.suffix == ".txt"]
     console.say()
     console.say(
-        f"The {len(paths)} original files are now in the new journal. The old encrypted files "
-        "use a password that was published, so they are best deleted."
+        f"The originals ({count(len(paths), 'file')}) are now in the new journal. The old "
+        "encrypted files use a password that was published, so they are best deleted."
     )
     if plaintext:
         console.say(
-            f"{len(plaintext)} of them are unencrypted .txt files. Deleting a file on an SSD "
+            f"Unencrypted .txt files among them: {len(plaintext)}. Deleting a file on an SSD "
             "does not guarantee the data is gone, so full-disk encryption is the real protection."
         )
-    if console.confirm(f"Delete the {len(paths)} original files now?"):
+    if console.confirm(f"Delete the originals ({count(len(paths), 'file')}) now?"):
         for path in paths:
             path.unlink(missing_ok=True)
         console.say("Deleted.")

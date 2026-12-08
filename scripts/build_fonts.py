@@ -7,7 +7,7 @@ this script:
 1. downloads the package from the npm registry,
 2. decompresses the WOFF2 files for the latin and latin-ext subsets,
 3. drops from latin-ext the characters latin already has, then merges the two,
-4. writes one TTF per style to src/assets/fonts/, with the license beside it.
+4. writes one TTF per style to src/journal/assets/fonts/, with the license beside it.
 
 Run it once, whenever the list of bundled fonts changes, and commit the output:
 

@@ -70,7 +70,8 @@ class Font:
 
 
 def bundled_fonts_dir() -> Path:
-    return Path(str(resources.files("journal"))).parent / "assets" / FONTS_SUBDIR
+    """Inside the `journal` package, so installing the package installs the fonts."""
+    return Path(str(resources.files("journal"))) / "assets" / FONTS_SUBDIR
 
 
 def bundled_fonts(fonts_dir: Path | None = None) -> list[Font]:

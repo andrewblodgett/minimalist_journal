@@ -13,17 +13,14 @@ Phone 3).
 
 ## Installing
 
-You need Python 3.12 or newer and [uv](https://docs.astral.sh/uv/).
+You need [uv](https://docs.astral.sh/uv/); it fetches Python 3.13 if you don't have it.
 
 ```bash
-git clone https://github.com/andrewblodgett/minimalist_journal
+uv tool install --python 3.13 git+https://github.com/andrewblodgett/minimalist_journal
 ```
 
-```bash
-cd minimalist_journal && uv tool install .
-```
-
-That puts a `journal` command in `~/.local/bin`. Run `journal` to open the app; the
+That puts a `journal` command in `~/.local/bin`. To update later, run the same command
+with `--reinstall`. Run `journal` to open the app; the
 first time, it asks you to choose a passphrase. Choose a long one (six random words
 is a good shape): it is the only thing protecting your entries if someone copies the
 encrypted files, and there is no way to recover it.
@@ -104,7 +101,7 @@ to your other devices.
 The bundled fonts are IM Fell Great Primer (the default for writing), Newsreader,
 iA Writer Quattro and Mono, the five Monaspace variants (Xenon is the default for
 details), DM Mono and IBM Plex Mono, all under the SIL Open Font License (see
-`src/assets/fonts/licenses`). To use your own, put `.ttf` or `.otf` files in the
+`src/journal/assets/fonts/licenses`). To use your own, put `.ttf` or `.otf` files in the
 fonts folder that `journal where` shows; they appear in settings on that computer.
 
 Every theme's text colors are tested to keep at least the 4.5:1 contrast that WCAG
