@@ -17,12 +17,9 @@ import 'widgets.dart';
 const topBarHeight = 42.0;
 
 class TopBar extends StatelessWidget {
-  const TopBar({super.key, required this.app, this.windowControls = true});
+  const TopBar({super.key, required this.app});
 
   final AppState app;
-
-  /// The minimize, maximize and close buttons (not on the phone).
-  final bool windowControls;
 
   @override
   Widget build(BuildContext context) {
@@ -55,8 +52,8 @@ class TopBar extends StatelessWidget {
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           for (final page in JournalPage.values)
-                            _Tab(
-                              page: page,
+                            BarTab(
+                              label: page.title,
                               selected: shell.page == page,
                               enabled: journal.vault != null,
                               onTap: () => app.showPage(page),
@@ -77,11 +74,8 @@ class TopBar extends StatelessWidget {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Flexible(child: _Status(app: app)),
-                        if (windowControls) ...[
-                          const SizedBox(width: 8),
-                          _WindowButtons(window: window),
-                        ] else
-                          const SizedBox(width: 12),
+                        const SizedBox(width: 8),
+                        _WindowButtons(window: window),
                       ],
                     ),
                   ),
@@ -101,15 +95,18 @@ class TopBar extends StatelessWidget {
   }
 }
 
-class _Tab extends StatelessWidget {
-  const _Tab({
-    required this.page,
+/// A page's name in the bar, underlined while it is the page showing. The
+/// phone's bar uses it too.
+class BarTab extends StatelessWidget {
+  const BarTab({
+    super.key,
+    required this.label,
     required this.selected,
     required this.enabled,
     required this.onTap,
   });
 
-  final JournalPage page;
+  final String label;
   final bool selected;
   final bool enabled;
   final VoidCallback onTap;
@@ -135,7 +132,7 @@ class _Tab extends StatelessWidget {
               ),
             ),
           ),
-          child: Text(page.title, style: look.type.label.copyWith(color: color)),
+          child: Text(label, style: look.type.label.copyWith(color: color)),
         );
       },
     );

@@ -37,10 +37,6 @@ class Places {
     );
   }
 
-  /// On Android everything lives in the app's private storage.
-  factory Places.inside(String folder) =>
-      Places(data: folder, config: folder, cache: '$folder/cache');
-
   final String data;
   final String config;
   final String cache;

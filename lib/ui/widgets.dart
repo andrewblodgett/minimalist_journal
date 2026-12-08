@@ -5,6 +5,7 @@ library;
 
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -283,7 +284,8 @@ class Choices<T> extends StatelessWidget {
 
 /// Text input: Flutter's EditableText with the mouse and keyboard selection a
 /// desktop expects (click, drag, double-click a word, shift-click), a hint, and
-/// a small right-click menu.
+/// a small right-click menu. On a phone, a selection made by touch gets handles
+/// to drag.
 class PlainField extends StatefulWidget {
   const PlainField({
     super.key,
@@ -336,6 +338,18 @@ class _PlainFieldState extends State<PlainField>
   @override
   bool get selectionEnabled => true;
 
+  bool _showHandles = false;
+
+  void _selectionChanged(TextSelection selection, SelectionChangedCause? cause) {
+    // As Flutter's own text fields decide: handles for a selection made by
+    // touch, never for one made with a mouse or the keyboard.
+    final show =
+        _gestures.shouldShowSelectionHandles &&
+        cause != SelectionChangedCause.keyboard &&
+        (cause == SelectionChangedCause.longPress || widget.controller.text.isNotEmpty);
+    if (show != _showHandles) setState(() => _showHandles = show);
+  }
+
   @override
   Widget build(BuildContext context) {
     final look = Look.of(context);
@@ -360,7 +374,9 @@ class _PlainFieldState extends State<PlainField>
       onChanged: widget.onChanged,
       onSubmitted: widget.onSubmitted,
       rendererIgnoresPointer: true,
-      selectionControls: emptyTextSelectionControls,
+      selectionControls: _touchScreen ? _touchHandles : emptyTextSelectionControls,
+      showSelectionHandles: _showHandles,
+      onSelectionChanged: _selectionChanged,
       contextMenuBuilder: (context, state) => _ContextMenu(state: state),
     );
     return MouseRegion(
@@ -388,6 +404,74 @@ class _PlainFieldState extends State<PlainField>
       ),
     );
   }
+}
+
+bool get _touchScreen =>
+    defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.iOS;
+
+final _touchHandles = _TouchHandles();
+
+/// Selection handles for a finger: an ink drop under each end of a selection,
+/// or under the caret, whose one square corner points at the text.
+class _TouchHandles extends EmptyTextSelectionControls {
+  static const _size = 22.0;
+
+  @override
+  Size getHandleSize(double textLineHeight) => const Size(_size, _size);
+
+  @override
+  Offset getHandleAnchor(TextSelectionHandleType type, double textLineHeight) => switch (type) {
+    TextSelectionHandleType.left => const Offset(_size, 0),
+    TextSelectionHandleType.right => Offset.zero,
+    TextSelectionHandleType.collapsed => const Offset(_size / 2, -4),
+  };
+
+  @override
+  Widget buildHandle(
+    BuildContext context,
+    TextSelectionHandleType type,
+    double textLineHeight, [
+    VoidCallback? onTap,
+  ]) {
+    // The drop is drawn with its corner at the top left, which is right for the
+    // end of a selection; the start's corner turns to the top right, the
+    // caret's to straight up.
+    final turn = switch (type) {
+      TextSelectionHandleType.left => math.pi / 2,
+      TextSelectionHandleType.right => 0.0,
+      TextSelectionHandleType.collapsed => math.pi / 4,
+    };
+    return GestureDetector(
+      onTap: onTap,
+      child: Transform.rotate(
+        angle: turn,
+        child: CustomPaint(
+          size: const Size(_size, _size),
+          painter: _DropPainter(Look.of(context).colors.ink),
+        ),
+      ),
+    );
+  }
+}
+
+class _DropPainter extends CustomPainter {
+  _DropPainter(this.color);
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final radius = size.width / 2;
+    canvas.drawPath(
+      Path()
+        ..addOval(Rect.fromCircle(center: Offset(radius, radius), radius: radius))
+        ..addRect(Rect.fromLTWH(0, 0, radius, radius)),
+      Paint()..color = color,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_DropPainter old) => old.color != color;
 }
 
 /// A one-line [PlainField] in a hairline box that darkens while it has focus:

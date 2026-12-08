@@ -1,22 +1,37 @@
+/// On Linux, the journal. On Android, the phone app, which can only add entries.
+library;
+
+import 'dart:io';
+
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+import 'core/capture.dart';
 import 'core/config.dart';
+import 'platform/phone.dart';
 import 'platform/user_fonts.dart';
 import 'platform/window.dart';
 import 'ui/app.dart';
 import 'ui/app_state.dart';
+import 'ui/capture/capture_app.dart';
+import 'ui/capture/capture_session.dart';
 import 'ui/editor_session.dart';
 import 'ui/journal.dart';
 import 'ui/shell.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  final bundledPrompts = await rootBundle.loadString('assets/prompts.txt');
+  if (Platform.isAndroid) {
+    await _startPhone(bundledPrompts);
+  } else {
+    await _startComputer(bundledPrompts);
+  }
+}
+
+Future<void> _startComputer(String bundledPrompts) async {
   final places = Places.linux();
-  final journal = Journal(
-    places: places,
-    bundledPrompts: await rootBundle.loadString('assets/prompts.txt'),
-  );
+  final journal = Journal(places: places, bundledPrompts: bundledPrompts);
   final app = AppState(
     journal: journal,
     editor: EditorSession(journal),
@@ -26,4 +41,14 @@ Future<void> main() async {
   );
   runApp(JournalApp(app: app));
   await app.start();
+}
+
+Future<void> _startPhone(String bundledPrompts) async {
+  final folder = await AndroidPhone.storageFolder();
+  final session = CaptureSession(
+    store: CaptureStore('$folder/capture'),
+    phone: const AndroidPhone(),
+    bundledPrompts: bundledPrompts,
+  )..start();
+  runApp(CaptureApp(session: session));
 }

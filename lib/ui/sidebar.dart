@@ -495,7 +495,10 @@ class _EntryTile extends StatelessWidget {
               ),
               Text.rich(
                 marked(
-                  preview.isEmpty ? '(empty)' : preview,
+                  // The phone can file an entry with only the form filled in.
+                  preview.isNotEmpty
+                      ? preview
+                      : (entry.trackers.isEmpty ? '(empty)' : '(form only)'),
                   spans,
                   look.type.caption,
                   colors.mark,

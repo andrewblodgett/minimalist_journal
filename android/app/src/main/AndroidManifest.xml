@@ -1,6 +1,10 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Sending entries to GitHub, and stamping each entry with where it was written. -->
+    <uses-permission android:name="android.permission.INTERNET"/>
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
     <application
-        android:label="journal"
+        android:label="Journal"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity
