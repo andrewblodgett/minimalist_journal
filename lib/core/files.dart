@@ -54,6 +54,14 @@ String blobSha(List<int> data) {
   return digest.toString();
 }
 
+bool sameBytes(List<int> a, List<int> b) {
+  if (a.length != b.length) return false;
+  for (var i = 0; i < a.length; i++) {
+    if (a[i] != b[i]) return false;
+  }
+  return true;
+}
+
 /// A random (version 4) UUID.
 String uuid4() {
   final random = Random.secure();

@@ -275,19 +275,11 @@ class Vault {
   /// Unlock with a remembered seed, checking it really belongs to this vault.
   UnlockedVault unlockWithSeed(List<int> seed) {
     final unlocked = UnlockedVault(root, header, seed);
-    if (!_sameBytes(unlocked.key.publicKey, publicKey)) {
+    if (!sameBytes(unlocked.key.publicKey, publicKey)) {
       throw const crypto.DecryptionError('the remembered key belongs to a different journal');
     }
     return unlocked;
   }
-}
-
-bool _sameBytes(List<int> a, List<int> b) {
-  if (a.length != b.length) return false;
-  for (var i = 0; i < a.length; i++) {
-    if (a[i] != b[i]) return false;
-  }
-  return true;
 }
 
 /// What a file looked like when it was last decrypted. `writeAtomic` always
