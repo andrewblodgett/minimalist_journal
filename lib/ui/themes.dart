@@ -15,6 +15,7 @@ class ThemeColors {
       faint = _opaque(theme.faint),
       rule = _opaque(theme.rule),
       mark = _opaque(theme.mark),
+      shades = [for (final shade in core.sequentialScale(theme)) _opaque(shade)],
       isDark = theme.isDark;
 
   factory ThemeColors.named(String name) =>
@@ -39,6 +40,10 @@ class ThemeColors {
 
   /// Search matches, and the selected row of a list.
   final Color mark;
+
+  /// Shades for amounts in charts, from nothing (the rule color) to the most
+  /// (ink): one hue, light to dark.
+  final List<Color> shades;
 
   final bool isDark;
 

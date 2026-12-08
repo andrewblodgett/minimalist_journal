@@ -16,6 +16,7 @@ import 'app_state.dart';
 import 'format.dart';
 import 'look.dart';
 import 'palette.dart' show marked;
+import 'shell.dart';
 import 'typography.dart';
 import 'widgets.dart';
 
@@ -180,6 +181,7 @@ class _EntryListState extends State<_EntryList> {
 
   List<Entry>? _source;
   String _query = '';
+  PlaceFilter? _filter;
   List<Entry> _found = const [];
   List<_Row> _rows = const [];
 
@@ -197,6 +199,7 @@ class _EntryListState extends State<_EntryList> {
   void initState() {
     super.initState();
     app.shell.sidebarQuery.addListener(_refresh);
+    app.shell.addListener(_refresh);
     app.journal.addListener(_refresh);
     app.editor.addListener(_onEditor);
     _open = app.editor.entry?.id;
@@ -206,6 +209,7 @@ class _EntryListState extends State<_EntryList> {
   @override
   void dispose() {
     app.shell.sidebarQuery.removeListener(_refresh);
+    app.shell.removeListener(_refresh);
     app.journal.removeListener(_refresh);
     app.editor.removeListener(_onEditor);
     _scroll.dispose();
@@ -223,10 +227,15 @@ class _EntryListState extends State<_EntryList> {
   void _refresh() {
     final entries = app.journal.entries;
     final query = app.shell.sidebarQuery.text.trim();
-    if (identical(entries, _source) && query == _query) return;
+    final filter = app.shell.placeFilter;
+    if (identical(entries, _source) && query == _query && identical(filter, _filter)) return;
     _source = entries;
     _query = query;
-    _found = query.isEmpty ? entries : search(entries, query);
+    _filter = filter;
+    final listed = filter == null
+        ? entries
+        : entries.where((entry) => filter.ids.contains(entry.id)).toList();
+    _found = query.isEmpty ? listed : search(listed, query);
     _buildRows();
     if (mounted) setState(() {});
   }
@@ -341,13 +350,30 @@ class _EntryListState extends State<_EntryList> {
             ),
           ),
         ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 6),
-          child: Text(
-            _summary(journal.entries, journal.unreadable.length),
-            style: look.type.caption,
+        // Entries picked on the map say so in place of the usual count.
+        if (_filter == null || _query.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 6),
+            child: Text(
+              _summary(journal.entries, journal.unreadable.length),
+              style: look.type.caption,
+            ),
           ),
-        ),
+        if (_filter case final filter?)
+          Padding(
+            padding: EdgeInsets.fromLTRB(16, _query.isEmpty ? 8 : 0, 16, 6),
+            child: Wrap(
+              spacing: 10,
+              children: [
+                Text(filter.label, style: look.type.caption.copyWith(color: look.colors.ink)),
+                TextLink(
+                  'Show all',
+                  style: look.type.caption,
+                  onTap: () => app.shell.filterByPlace(null),
+                ),
+              ],
+            ),
+          ),
         Expanded(
           child: Focus(
             focusNode: app.shell.sidebarListFocus,
@@ -449,10 +475,18 @@ class _EntryTile extends StatelessWidget {
             children: [
               Row(
                 children: [
+                  // With a large interface font the time gives way first.
                   Text(dayName(wall, today), style: look.type.label),
                   const SizedBox(width: 8),
-                  Text(clockTime(wall), style: look.type.caption.copyWith(color: colors.faint)),
-                  const Spacer(),
+                  Expanded(
+                    child: Text(
+                      clockTime(wall),
+                      style: look.type.caption.copyWith(color: colors.faint),
+                      maxLines: 1,
+                      overflow: TextOverflow.clip,
+                      softWrap: false,
+                    ),
+                  ),
                   Text(
                     thousands(entry.words),
                     style: look.type.figureSmall.copyWith(color: colors.faint),

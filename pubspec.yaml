@@ -29,6 +29,7 @@ flutter:
   uses-material-design: false
   assets:
     - assets/prompts.txt
+    - assets/map/
   # fonts: begin (written by tool/build_fonts.dart)
   fonts:
     - family: IM Fell Great Primer

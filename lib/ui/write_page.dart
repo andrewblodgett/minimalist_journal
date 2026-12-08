@@ -14,11 +14,13 @@ import 'package:flutter/widgets.dart';
 import '../core/dates.dart';
 import '../core/entry.dart';
 import '../core/geo.dart';
+import '../core/map_data.dart';
 import 'app_state.dart';
 import 'editor_session.dart';
 import 'form_fields.dart';
 import 'format.dart';
 import 'look.dart';
+import 'map_view.dart';
 import 'sidebar.dart';
 import 'widgets.dart';
 
@@ -268,6 +270,13 @@ class _LocationEditorState extends State<_LocationEditor> {
     super.initState();
     _focus.requestFocus();
     _text.selection = TextSelection(baseOffset: 0, extentOffset: _text.text.length);
+    // The map's ring follows what is typed.
+    _text.addListener(() => setState(() {}));
+  }
+
+  void _pick(({double lat, double lon}) spot) {
+    _text.text = coordinatesLabel(Location(lat: spot.lat, lon: spot.lon, source: Location.manual));
+    setState(() => _invalid = false);
   }
 
   @override
@@ -323,8 +332,17 @@ class _LocationEditorState extends State<_LocationEditor> {
           Text(
             _invalid
                 ? 'Write it as latitude, longitude, such as 40.0150, −105.2705.'
-                : 'Paste coordinates from a map app, or type them.',
+                : 'Paste coordinates from a map app, type them, or click the map.',
             style: look.type.caption.copyWith(color: _invalid ? look.colors.ink : null),
+          ),
+          const SizedBox(height: 10),
+          MapView(
+            height: 240,
+            marker: switch (parseCoordinates(_text.text) ?? widget.current) {
+              final spot? => project(spot.lat, spot.lon),
+              null => null,
+            },
+            onPick: _pick,
           ),
           const SizedBox(height: 10),
           Wrap(

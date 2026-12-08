@@ -38,6 +38,9 @@ String monthHeading(DateTime wall) => '${monthName(wall)} ${wall.year}';
 /// Sunday 6 December 2026
 String fullDate(DateTime day) => '${weekdayName(day)} ${day.day} ${monthName(day)} ${day.year}';
 
+/// 6 December 2026
+String plainDate(DateTime day) => '${day.day} ${monthName(day)} ${day.year}';
+
 /// Dec
 String shortMonth(DateTime day) => monthName(day).substring(0, 3);
 

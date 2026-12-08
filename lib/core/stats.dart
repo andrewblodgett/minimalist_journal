@@ -16,6 +16,7 @@ library;
 import 'dart:math' as math;
 
 import 'entry.dart';
+import 'forms.dart';
 import 'moment.dart';
 import 'text.dart';
 
@@ -391,6 +392,110 @@ HeapsFit? heapsFit(List<String> tokensInOrder, {int start = 10}) {
       : HeapsFit(math.pow(10, line.intercept).toDouble(), line.slope, line.rSquared, line);
 }
 
+// --- tracker summaries --------------------------------------------------------
+
+/// What one tracker field's answers add up to, for the Numbers page.
+sealed class FieldSummary {
+  const FieldSummary(this.field, this.answeredDays);
+  final TrackerField field;
+
+  /// Days with at least one answer to this field.
+  final int answeredDays;
+}
+
+/// A checkbox: on how many of the days you wrote it was checked.
+class CheckboxSummary extends FieldSummary {
+  const CheckboxSummary(super.field, super.answeredDays, this.checked, this.written, this.since);
+
+  /// Days with an entry where it was checked.
+  final Set<Day> checked;
+
+  /// Days with an entry, from the first day the field was answered. A day you
+  /// wrote but left it unchecked counts as not checked.
+  final Set<Day> written;
+  final Day since;
+
+  double get share => written.isEmpty ? 0 : checked.length / written.length;
+}
+
+/// A scale or a number: its value on each day answered, oldest first. A day
+/// answered in several entries gets their mean.
+class ValueSummary extends FieldSummary {
+  ValueSummary(TrackerField field, this.daily) : super(field, daily.length);
+  final List<(Day, double)> daily;
+
+  double get mean => daily.fold(0.0, (sum, day) => sum + day.$2) / daily.length;
+  double get lowest => daily.map((day) => day.$2).reduce(math.min);
+  double get highest => daily.map((day) => day.$2).reduce(math.max);
+}
+
+/// A choice: how many entries picked each option, in the field's own order.
+/// Answers naming an option since removed are left out, as everywhere else.
+class ChoiceSummary extends FieldSummary {
+  const ChoiceSummary(super.field, super.answeredDays, this.counts);
+  final List<(String, int)> counts;
+}
+
+/// Short text: the most recent answers, newest first.
+class TextSummary extends FieldSummary {
+  const TextSummary(super.field, super.answeredDays, this.recent);
+  final List<(Day, String)> recent;
+}
+
+/// A summary of each field that has been answered at least once, in the
+/// form's order.
+List<FieldSummary> trackerSummaries(List<Entry> entries, List<TrackerField> fields) {
+  final oldestFirst = entries.toList()..sort((a, b) => a.created.compareTo(b.created));
+  return [for (final field in fields) ?_summarize(field, oldestFirst)];
+}
+
+FieldSummary? _summarize(TrackerField field, List<Entry> oldestFirst) {
+  final answers = [
+    for (final entry in oldestFirst)
+      if (field.accept(entry.trackers[field.id]) case final value?) (dayOf(entry.created), value),
+  ];
+  if (answers.isEmpty) return null;
+  final answeredDays = {for (final (day, _) in answers) day}.length;
+  switch (field.kind) {
+    case FieldKind.checkbox:
+      final since = answers.first.$1;
+      return CheckboxSummary(
+        field,
+        answeredDays,
+        {
+          for (final (day, value) in answers)
+            if (value == true) day,
+        },
+        {
+          for (final entry in oldestFirst)
+            if (!dayOf(entry.created).isBefore(since)) dayOf(entry.created),
+        },
+        since,
+      );
+    case FieldKind.scale || FieldKind.number:
+      final byDay = <Day, List<double>>{};
+      for (final (day, value) in answers) {
+        (byDay[day] ??= []).add((value as num).toDouble());
+      }
+      return ValueSummary(field, [
+        for (final MapEntry(key: day, value: values) in byDay.entries)
+          (day, values.reduce((a, b) => a + b) / values.length),
+      ]);
+    case FieldKind.choice:
+      final counts = {for (final option in field.options) option: 0};
+      for (final (_, value) in answers) {
+        counts[value as String] = counts[value]! + 1;
+      }
+      return ChoiceSummary(field, answeredDays, [
+        for (final MapEntry(:key, :value) in counts.entries) (key, value),
+      ]);
+    case FieldKind.text:
+      return TextSummary(field, answeredDays, [
+        for (final (day, value) in answers.reversed.take(5)) (day, value as String),
+      ]);
+  }
+}
+
 // --- everything the Numbers page shows ----------------------------------------
 
 class Report {
@@ -409,6 +514,7 @@ class Report {
     required this.vocabulary,
     required this.zipf,
     required this.heaps,
+    required this.trackers,
   });
 
   final Day today;
@@ -427,13 +533,15 @@ class Report {
   final Vocabulary vocabulary;
   final ZipfFit? zipf;
   final HeapsFit? heaps;
+  final List<FieldSummary> trackers;
 
   /// True while every word is "new this month", which makes that list meaningless.
   bool get startedThisMonth => firstEntry != null && !firstEntry!.isBefore(monthStart);
 }
 
-/// Compute every number at once.
-Report report(List<Entry> entries, Moment now) {
+/// Compute every number at once. [fields] are the tracker form's fields, for
+/// their summaries.
+Report report(List<Entry> entries, Moment now, {List<TrackerField> fields = const []}) {
   final written = tokenizeEntries(entries);
   final words = wordStats(written);
   final counts = {for (final MapEntry(:key, :value) in words.entries) key: value.count};
@@ -458,5 +566,6 @@ Report report(List<Entry> entries, Moment now) {
     vocabulary: vocabulary(counts),
     zipf: zipfFit(counts),
     heaps: heapsFit([for (final (_, tokens) in written) ...tokens]),
+    trackers: trackerSummaries(entries, fields),
   );
 }

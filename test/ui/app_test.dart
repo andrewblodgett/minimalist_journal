@@ -6,6 +6,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:journal/core/config.dart';
 import 'package:journal/core/crypto.dart' as crypto;
 import 'package:journal/core/entry.dart';
+import 'package:journal/core/forms.dart';
+import 'package:journal/core/moment.dart';
 import 'package:journal/core/vault.dart';
 import 'package:journal/platform/window.dart';
 import 'package:journal/ui/app.dart';
@@ -14,6 +16,7 @@ import 'package:journal/ui/commands.dart';
 import 'package:journal/ui/editor_session.dart';
 import 'package:journal/ui/journal.dart';
 import 'package:journal/ui/keys.dart';
+import 'package:journal/ui/map_view.dart';
 import 'package:journal/ui/shell.dart';
 import 'package:journal/ui/top_bar.dart';
 
@@ -28,8 +31,14 @@ final _quickKdf = crypto.KdfParams(
 const _passphrase = 'correct horse';
 
 /// The desktop app on a journal in a temporary folder (or on no journal at
-/// all, as at first launch), shown in a 1200 × 800 window.
-Future<AppState> _showApp(WidgetTester tester, {bool journalExists = true}) async {
+/// all, as at first launch), shown in a 1200 × 800 window. The journal holds
+/// [entries] (one about a river, unless given) and [form].
+Future<AppState> _showApp(
+  WidgetTester tester, {
+  bool journalExists = true,
+  List<Entry>? entries,
+  TrackerForm form = const TrackerForm(),
+}) async {
   final folder = Directory.systemTemp.createTempSync('journal-ui-');
   addTearDown(() => folder.deleteSync(recursive: true));
   final places = Places(
@@ -39,8 +48,12 @@ Future<AppState> _showApp(WidgetTester tester, {bool journalExists = true}) asyn
   );
   if (journalExists) {
     await tester.runAsync(() async {
-      final vault = await Vault.create('${folder.path}/vault', _passphrase, kdf: _quickKdf);
-      vault.save(Entry.create(body: 'An entry about the river.'));
+      final root = '${folder.path}/vault';
+      final vault = await Vault.create(root, _passphrase, kdf: _quickKdf);
+      for (final entry in entries ?? [Entry.create(body: 'An entry about the river.')]) {
+        vault.save(entry);
+      }
+      saveForm(root, formsKeyFromSeed(vault.seed), form);
     });
   }
   final journal = Journal(
@@ -196,5 +209,74 @@ void main() {
     await _press(tester, const Keystroke(LogicalKeyboardKey.enter));
     expect(app.shell.sheet, isNull);
     expect(app.editor.controller.text, 'An entry about the river.');
+  });
+
+  testWidgets('the Unlock link on a locked page leads to the passphrase', (tester) async {
+    final app = await _showApp(tester);
+    app.showPage(JournalPage.numbers);
+    await tester.pump();
+    await tester.tap(find.text('Unlock'));
+    await tester.pump();
+    await tester.pump();
+    expect(app.shell.page, JournalPage.write);
+    expect(app.unlockFocus.hasFocus, isTrue);
+  });
+
+  testWidgets('the Numbers page counts, summarizes trackers, and maps places', (tester) async {
+    const slept = TrackerField(id: 'slept', label: 'Slept well', kind: FieldKind.checkbox);
+    const mood = TrackerField(id: 'mood', label: 'Mood', kind: FieldKind.scale);
+    const ran = TrackerField(id: 'ran', label: 'Ran', kind: FieldKind.number, unit: 'km');
+    const sky = TrackerField(
+      id: 'sky',
+      label: 'Weather',
+      kind: FieldKind.choice,
+      options: ['sun', 'rain'],
+    );
+    const note = TrackerField(id: 'note', label: 'Note', kind: FieldKind.text);
+    const boulder = Location(lat: 40.015, lon: -105.2705, source: Location.gps);
+    final now = DateTime.now();
+    final entries = [
+      for (var day = 1; day <= 6; day++)
+        Entry.create(
+          body: 'Walked by the river and thought about the river again, day $day.',
+          at: Moment(now.subtract(Duration(days: day)), now.timeZoneOffset),
+          location: day.isEven ? boulder : null,
+          trackers: {'slept': day.isOdd, 'mood': day % 5 + 1, 'ran': day * 1.5, 'sky': 'sun'},
+        ),
+      Entry.create(body: 'Rain all day.', trackers: {'sky': 'rain', 'note': 'umbrella'}),
+    ];
+    final app = await _showApp(
+      tester,
+      entries: entries,
+      form: const TrackerForm([slept, mood, ran, sky, note]),
+    );
+    await _unlock(tester, app);
+    app.showPage(JournalPage.numbers);
+    await tester.pump();
+    for (var i = 0; i < 300 && app.reports.updating; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 10)));
+      await tester.pump();
+    }
+    expect(app.reports.updating, isFalse, reason: 'the report never arrived');
+    expect(find.text('THE LAST YEAR'), findsOneWidget);
+    for (final field in ['Slept well', 'Mood', 'Ran', 'Weather', 'Note']) {
+      expect(find.text(field), findsOneWidget);
+    }
+    expect(find.text('43%'), findsOneWidget, reason: 'slept well on 3 of the 7 days since');
+
+    // The three entries with coordinates are one dot, in the middle of the map
+    // it opens fitted to them. Clicking it lists them alone in the sidebar.
+    final map = find.byType(MapView);
+    await tester.ensureVisible(map);
+    await tester.pump();
+    await tester.tapAt(tester.getCenter(map));
+    await tester.pump();
+    await tester.pump();
+    expect(app.shell.page, JournalPage.write);
+    expect(app.shell.placeFilter?.ids, hasLength(3));
+    expect(find.textContaining('3 entries near 40.0150'), findsOneWidget);
+    await tester.tap(find.text('Show all'));
+    await tester.pump();
+    expect(app.shell.placeFilter, isNull);
   });
 }

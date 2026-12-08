@@ -13,6 +13,15 @@ enum JournalPage {
   final String title;
 }
 
+/// Entries picked on the map, which the sidebar lists alone until cleared.
+class PlaceFilter {
+  const PlaceFilter(this.label, this.ids);
+
+  /// "12 entries near 40.0150, −105.2705"
+  final String label;
+  final Set<String> ids;
+}
+
 /// The overlays that float under the top bar, one at a time.
 enum Sheet { commands, quickOpen, themes, goToDate, cheatSheet, confirmDelete }
 
@@ -30,6 +39,16 @@ class Shell extends ChangeNotifier {
   final sidebarQuery = TextEditingController();
   final sidebarSearchFocus = FocusNode(debugLabel: 'sidebar search');
   final sidebarListFocus = FocusNode(debugLabel: 'sidebar list');
+
+  PlaceFilter? get placeFilter => _placeFilter;
+  PlaceFilter? _placeFilter;
+
+  /// List only these entries in the sidebar, or (with null) every entry again.
+  void filterByPlace(PlaceFilter? filter) {
+    if (filter == _placeFilter) return;
+    _placeFilter = filter;
+    notifyListeners();
+  }
 
   /// The first half of a chord, shown in the top bar until the second key.
   String? get pendingChord => _pendingChord;
@@ -58,10 +77,12 @@ class Shell extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Show the Write page with the sidebar open.
   void openSidebar() {
+    if (_page == JournalPage.write && _sidebarOpen) return;
     _page = JournalPage.write;
-    if (_sidebarOpen) return;
     _sidebarOpen = true;
+    _sheet = null;
     notifyListeners();
   }
 

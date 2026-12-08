@@ -10,6 +10,7 @@ import 'commands.dart';
 import 'editor_session.dart';
 import 'journal.dart';
 import 'keys.dart';
+import 'report_keeper.dart';
 import 'shell.dart';
 
 class AppState {
@@ -28,6 +29,9 @@ class AppState {
   final EditorSession editor;
   final Shell shell;
   final AppWindow window;
+
+  /// The Numbers page's report, kept between visits.
+  final reports = ReportKeeper();
 
   /// Families loaded from the fonts folder, offered beside the bundled ones.
   final List<String> userFonts;
@@ -105,6 +109,7 @@ class AppState {
 
   void lock() {
     editor.newEntry();
+    shell.filterByPlace(null);
     journal.lock();
   }
 
@@ -133,6 +138,15 @@ class AppState {
   void focusSidebar() {
     shell.openSidebar();
     _afterFrame(() => (journal.isLocked ? unlockFocus : shell.sidebarListFocus).requestFocus());
+  }
+
+  /// List just [filter]'s entries in the sidebar (from a dot on the map).
+  void showPlace(PlaceFilter filter) {
+    shell
+      ..filterByPlace(filter)
+      ..openSidebar();
+    showPage(JournalPage.write);
+    _afterFrame(shell.sidebarListFocus.requestFocus);
   }
 
   void searchAll() {
@@ -183,6 +197,7 @@ class AppState {
 
   void dispose() {
     journal.removeListener(_followFrostSetting);
+    reports.dispose();
     unlockFocus.dispose();
     findFocus.dispose();
   }

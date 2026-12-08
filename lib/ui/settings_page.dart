@@ -17,6 +17,7 @@ import '../core/fonts.dart';
 import '../core/forms.dart';
 import '../core/geo.dart';
 import '../core/legacy.dart';
+import '../core/map_data.dart';
 import '../core/settings.dart';
 import '../core/sync.dart';
 import '../core/themes.dart';
@@ -26,6 +27,7 @@ import 'app_state.dart';
 import 'format.dart';
 import 'journal.dart';
 import 'look.dart';
+import 'map_view.dart';
 import 'typography.dart';
 import 'welcome_page.dart' show passphraseProblem;
 import 'widgets.dart';
@@ -645,6 +647,16 @@ class _HomeState extends State<_Home> {
         ],
       ),
       if (_note != null) _Note(_note!, strong: true),
+      const SizedBox(height: 12),
+      MapView(
+        height: 300,
+        marker: home == null ? null : project(home.lat, home.lon),
+        onPick: (spot) {
+          journal.setHome(Location(lat: spot.lat, lon: spot.lon, source: Location.manual));
+          setState(() => _note = null);
+        },
+      ),
+      const _Note('Or click the map to put home there.'),
       if (!journal.isLocked) ...[
         const SizedBox(height: 18),
         _Row(

@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:journal/core/entry.dart';
+import 'package:journal/core/forms.dart';
 import 'package:journal/core/moment.dart';
 import 'package:journal/core/stats.dart';
 
@@ -124,5 +125,42 @@ void main() {
     final empty = report([], now);
     expect(empty.totals.entries, 0);
     expect(empty.zipf, isNull);
+  });
+
+  test('tracker summaries add up each kind of field', () {
+    const walked = TrackerField(id: 'walk', label: 'Walked', kind: FieldKind.checkbox);
+    const mood = TrackerField(id: 'mood', label: 'Mood', kind: FieldKind.scale);
+    const weather = TrackerField(
+      id: 'sky',
+      label: 'Weather',
+      kind: FieldKind.choice,
+      options: ['sun', 'rain'],
+    );
+    const note = TrackerField(id: 'note', label: 'Note', kind: FieldKind.text);
+    const unused = TrackerField(id: 'none', label: 'Never used', kind: FieldKind.number);
+    Entry on(int day, Map<String, Object?> trackers) => Entry.create(
+      body: 'words',
+      at: Moment.wall(2026, 12, day, 21, 0, 0, _denver),
+      trackers: trackers,
+    );
+    final entries = [
+      on(1, {}), // before the first answer, so not counted against the checkbox
+      on(2, {'walk': true, 'mood': 2, 'sky': 'sun'}),
+      on(2, {'mood': 4, 'sky': 'gone'}), // an option since removed is left out
+      on(3, {'walk': false, 'sky': 'rain', 'note': 'first'}),
+      on(4, {'sky': 'sun', 'note': 'second'}),
+    ];
+    final summaries = trackerSummaries(entries, [walked, mood, weather, note, unused]);
+    expect(summaries.map((s) => s.field.id), ['walk', 'mood', 'sky', 'note']);
+
+    final checks = summaries[0] as CheckboxSummary;
+    expect((checks.checked.length, checks.written.length), (1, 3));
+    expect(checks.share, closeTo(1 / 3, 1e-9));
+
+    final moods = summaries[1] as ValueSummary;
+    expect(moods.daily, [(DateTime.utc(2026, 12, 2), 3.0)]);
+
+    expect((summaries[2] as ChoiceSummary).counts, [('sun', 2), ('rain', 1)]);
+    expect((summaries[3] as TextSummary).recent.map((r) => r.$2), ['second', 'first']);
   });
 }
