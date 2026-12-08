@@ -1,0 +1,29 @@
+name: journal
+description: A private, minimal journal, post-quantum encrypted and synced through a private GitHub repo.
+publish_to: none
+version: 3.0.0+1
+
+environment:
+  sdk: ^3.14.2
+
+# Kept small on purpose: three packages of our choosing (plus `crypto`, which one of
+# them needs anyway). See "Dependencies" in the README before adding one.
+dependencies:
+  flutter:
+    sdk: flutter
+  # ML-KEM-768, SHA3-256 and SHAKE256. Pure Dart, no dependencies of its own.
+  pqcrypto: ^0.4.5
+  # X25519, ChaCha20-Poly1305, HKDF-SHA256, Argon2id, and AES/HMAC for the legacy import.
+  cryptography: ^2.9.0
+  # SHA-1 for git blob names and name-based UUIDs (already required by `cryptography`).
+  crypto: ^3.0.6
+  # Linux desktop services: GeoClue (location), the Secret Service (keychain).
+  dbus: ^0.8.1
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: false

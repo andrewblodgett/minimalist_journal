@@ -1,0 +1,160 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:journal/core/crypto.dart' as crypto;
+import 'package:journal/core/entry.dart';
+import 'package:journal/core/moment.dart';
+import 'package:journal/core/vault.dart';
+
+/// Small Argon2id parameters keep tests quick; the format is the same.
+final _quickKdf = crypto.KdfParams(
+  salt: crypto.randomBytes(16),
+  memoryKib: 256,
+  iterations: 1,
+  lanes: 1,
+);
+
+/// A copy of [source] in a fresh temporary folder, so tests can change it.
+String _copyOf(String source) {
+  final target = Directory.systemTemp.createTempSync('vault-test-').path;
+  for (final file in Directory(source).listSync(recursive: true).whereType<File>()) {
+    final relative = file.path.substring(source.length);
+    File('$target$relative')
+      ..parent.createSync(recursive: true)
+      ..writeAsBytesSync(file.readAsBytesSync());
+  }
+  return target;
+}
+
+void main() {
+  group('a journal written by the Python app', () {
+    final expected = jsonDecode(
+      File('test/data/python_vault.expected.json').readAsStringSync(),
+    ) as Map<String, dynamic>;
+
+    test('unlocks with its passphrase and yields the same seed', () async {
+      final vault = Vault.open(_copyOf('test/data/python_vault'));
+      final unlocked = await vault.unlock(expected['passphrase'] as String);
+      final hex = unlocked.seed.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
+      expect(hex, expected['seed']);
+      await expectLater(vault.unlock('wrong'), throwsA(isA<crypto.WrongPassphrase>()));
+    });
+
+    test('opens every entry exactly, and settles its conflict copy like Python', () async {
+      final root = _copyOf('test/data/python_vault');
+      final unlocked = await Vault.open(root).unlock(expected['passphrase'] as String);
+      final result = await unlocked.loadAll();
+      expect(result.unreadable, isEmpty);
+
+      final byId = {for (final entry in result.entries) entry.id: entry};
+      for (final record in (expected['entries'] as List).cast<Map<String, dynamic>>()) {
+        final entry = byId[record['id']]!;
+        expect(entry.created.toIso(), record['created']);
+        expect(entry.modified.toIso(), record['modified']);
+        expect(entry.body, record['body']);
+        expect(entry.prompt, record['prompt']);
+        expect(entry.trackers, record['trackers']);
+      }
+      final copy = byId[expected['conflict_copy_id']]!;
+      expect(copy.body, expected['conflict_copy_body']);
+      expect(File('$root/entries/${expected['conflict_copy_file']}').existsSync(), isFalse);
+      // Newest first, compared as instants across time zones.
+      expect(result.entries.first.created.toIso(), '2026-01-02T09:00:00+05:30');
+    });
+  });
+
+  test('entries keep their offset, location and trackers through a round trip', () async {
+    final root = Directory.systemTemp.createTempSync('vault-test-').path;
+    final unlocked = await Vault.create(root, 'pass', kdf: _quickKdf);
+    final entry = Entry.create(
+      body: 'dear diary',
+      at: Moment.wall(2026, 12, 8, 21, 14, 0, const Duration(hours: -7)),
+      location: const Location(
+        lat: 40.014986,
+        lon: -105.270546,
+        accuracyM: 9,
+        source: Location.gps,
+      ),
+      trackers: {'slept': 7.5, 'walked': true, 'mood': 'calm'},
+    );
+    unlocked.save(entry);
+    final loaded = unlocked.load(entry.id);
+    expect(loaded.created.toIso(), '2026-12-08T21:14:00-07:00');
+    expect(loaded.location!.lat, 40.014986);
+    expect(loaded.location!.source, Location.gps);
+    expect(loaded.trackers, {'slept': 7.5, 'walked': true, 'mood': 'calm'});
+  });
+
+  test('saving over a file sync replaced keeps both versions', () async {
+    final root = Directory.systemTemp.createTempSync('vault-test-').path;
+    final unlocked = await Vault.create(root, 'pass', kdf: _quickKdf);
+    final mine = Entry.create(body: 'first');
+    final seen = unlocked.saveEdit(mine, null);
+    // Another device's edit arrives through sync.
+    unlocked.save(mine.edited('theirs'));
+    unlocked.saveEdit(mine.edited('mine'), seen);
+
+    final bodies = (await unlocked.loadAll()).entries.map((e) => e.body).toSet();
+    expect(bodies, {'theirs', 'mine'});
+  });
+
+  test('two devices settling the same conflict copy end with one entry', () async {
+    final root = Directory.systemTemp.createTempSync('vault-test-').path;
+    final unlocked = await Vault.create(root, 'pass', kdf: _quickKdf);
+    final entry = Entry.create(body: 'one');
+    final seen = unlocked.saveEdit(entry, null);
+    unlocked.save(entry.edited('two'));
+    unlocked.saveEdit(entry.edited('three'), seen);
+    final copyName = Directory('$root/entries')
+        .listSync()
+        .map((f) => f.path.split('/').last)
+        .firstWhere((name) => name.contains('.conflict-'));
+    final copyBytes = File('$root/entries/$copyName').readAsBytesSync();
+
+    final first = (await unlocked.loadAll()).entries.map((e) => e.id).toSet();
+    // The second device converts the same copy after the first device's result synced.
+    File('$root/entries/$copyName').writeAsBytesSync(copyBytes);
+    final second = (await unlocked.loadAll()).entries.map((e) => e.id).toSet();
+    expect(second, first);
+    expect(first.length, 2);
+  });
+
+  test('a remembered seed from another journal is refused', () async {
+    final root = Directory.systemTemp.createTempSync('vault-test-').path;
+    await Vault.create(root, 'pass', kdf: _quickKdf);
+    expect(
+      () => Vault.open(root).unlockWithSeed(crypto.generateSeed()),
+      throwsA(isA<crypto.DecryptionError>()),
+    );
+  });
+
+  test('a damaged entry is reported, not dropped or deleted', () async {
+    final root = Directory.systemTemp.createTempSync('vault-test-').path;
+    final unlocked = await Vault.create(root, 'pass', kdf: _quickKdf);
+    unlocked.save(Entry.create(body: 'fine'));
+    File('$root/entries/broken.json').writeAsStringSync('{"v": 2, "id": "broken"}');
+    final result = await unlocked.loadAll();
+    expect(result.entries.single.body, 'fine');
+    expect(result.unreadable.single, endsWith('broken.json'));
+    expect(File('$root/entries/broken.json').existsSync(), isTrue);
+  });
+
+  test('the unlock cache is encrypted, reused, and rebuilt when damaged', () async {
+    final root = Directory.systemTemp.createTempSync('vault-test-').path;
+    final unlocked = await Vault.create(root, 'pass', kdf: _quickKdf);
+    unlocked.save(Entry.create(body: 'a secret about the lighthouse'));
+    unlocked.cachePath = '$root.cache';
+    await unlocked.loadAll();
+    final cache = File('$root.cache').readAsBytesSync();
+    expect(latin1.decode(cache, allowInvalid: true), isNot(contains('lighthouse')));
+
+    final again = Vault.open(root).unlockWithSeed(unlocked.seed)..cachePath = '$root.cache';
+    expect((await again.loadAll()).entries.single.body, 'a secret about the lighthouse');
+
+    File('$root.cache').writeAsBytesSync(cache.sublist(0, cache.length - 1));
+    final third = Vault.open(root).unlockWithSeed(unlocked.seed)..cachePath = '$root.cache';
+    expect((await third.loadAll()).entries.single.body, 'a secret about the lighthouse');
+    expect(File('$root.cache').lengthSync(), cache.length);
+  });
+}
