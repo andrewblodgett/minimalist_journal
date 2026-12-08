@@ -1,4 +1,6 @@
-# Runs the tests and the linter on every push and pull request.
+# Checks every push and pull request. On main it also builds the Linux app and
+# the phone app and puts them on the release tagged "latest", where install.sh
+# and the phone find them.
 name: CI
 
 on:
@@ -8,17 +10,108 @@ on:
 permissions:
   contents: read
 
+env:
+  FLUTTER_VERSION: 3.50.2
+
 jobs:
-  test:
+  check:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
+      - uses: subosito/flutter-action@v2
         with:
-          python-version: "3.13"
-      - name: Install
-        run: uv sync --locked
-      - name: Lint
-        run: uv run ruff check . && uv run ruff format --check .
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+      - run: flutter pub get
+      - name: Format
+        run: dart format --output=none --set-exit-if-changed -l 100 lib test tool
+      - name: Analyze
+        run: flutter analyze
       - name: Test
-        run: uv run pytest -q
+        run: flutter test
+
+  linux:
+    needs: check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+      - name: Install build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev libwayland-dev
+      - run: flutter build linux --release
+      - name: Package
+        run: |
+          cp -r build/linux/x64/release/bundle journal
+          cp linux/journal.png journal/
+          tar -czf journal-linux-x64.tar.gz journal
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: journal-linux-x64.tar.gz
+
+  android:
+    needs: check
+    runs-on: ubuntu-latest
+    outputs:
+      signed: ${{ steps.key.outputs.signed }}
+    env:
+      KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+      - name: Signing key
+        id: key
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/journal.jks"
+            echo "JOURNAL_KEYSTORE=$RUNNER_TEMP/journal.jks" >> "$GITHUB_ENV"
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::No ANDROID_KEYSTORE secret: this APK is signed with a throwaway key and is not released."
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Build
+        # Each build gets a higher version code, so Android accepts it as an update.
+        run: flutter build apk --release --build-number=${{ github.run_number }}
+        env:
+          JOURNAL_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+      - run: cp build/app/outputs/flutter-apk/app-release.apk journal.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android
+          path: journal.apk
+
+  release:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [linux, android]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          merge-multiple: true
+      - name: Replace the "latest" release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SIGNED: ${{ needs.android.outputs.signed }}
+        run: |
+          files="journal-linux-x64.tar.gz"
+          # An APK signed with a throwaway key could never be updated in place,
+          # so only one signed with the journal's own key is released.
+          if [ "$SIGNED" = "true" ]; then files="$files journal.apk"; fi
+          gh release delete latest --repo "$GITHUB_REPOSITORY" --yes --cleanup-tag || true
+          gh release create latest $files --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "Latest build" --notes "Built from $GITHUB_SHA."

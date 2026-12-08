@@ -2,251 +2,216 @@
 
 A private journal that opens to a blank page. Writing never asks for a password,
 every entry is encrypted before it touches the disk (with post-quantum hybrid
-encryption), and a private GitHub repository keeps your computer and your phone in
-step without ever seeing a readable word.
+encryption), and a private GitHub repository keeps your computers and your phone
+in step without ever seeing a readable word.
 
-![The editor: a date, a column of text, a word count](docs/screenshots/editor.png)
+![The Write page: the entry list, a date, a prompt, a column of text](docs/screenshots/write.png)
 
-The app is written in Python with [Flet](https://flet.dev). It runs as a desktop app
-on Linux, and as a write-only capture app on an Android phone (built for the Light
-Phone 3).
+It is one Flutter app: the journal on Linux, and a write-only capture app on an
+Android phone.
 
 ## Installing
 
-You need [uv](https://docs.astral.sh/uv/); it fetches Python 3.13 if you don't have it.
-
 ```bash
-uv tool install --python 3.13 git+https://github.com/andrewblodgett/minimalist_journal
+curl -fsSL https://raw.githubusercontent.com/andrewblodgett/minimalist_journal/main/install.sh | sh
 ```
 
-That puts a `journal` command in `~/.local/bin`. To update later, run the same command
-with `--reinstall`. Run `journal` to open the app; the
-first time, it asks you to choose a passphrase. Choose a long one (six random words
-is a good shape): it is the only thing protecting your entries if someone copies the
-encrypted files, and there is no way to recover it.
+That downloads the latest build into `~/.local/share/minimalist-journal/app` and
+adds Journal to your applications. Run the same line to update. Your journal lives
+next to the app, in `~/.local/share/minimalist-journal/vault`, and an update never
+touches it.
 
-To have the app remember your key, so you only type the passphrase once per computer,
-it needs a keychain: GNOME Keyring or KWallet, which most Linux desktops already run.
-Without one, the app simply asks each time you open your entries.
+The first time it opens, it asks for a passphrase. Choose a long one (six random
+words is a good shape): it is the only thing protecting your entries if someone
+copies the encrypted files, and nothing can recover it. If entries from the very
+first version of the app are still on this computer, it offers to bring them in.
 
-### Bringing in entries from the first version
+If you used the Python version of this app, the new one opens the same journal as
+it is. Remove the old one with `uv tool uninstall minimalist-journal`.
 
-The old app stored entries under a different password and format. Back up the old
-`test_entries/` and `saved_entries/` folders first, then:
+## Writing
 
-```bash
-journal import-legacy path/to/test_entries path/to/saved_entries
-```
+There are three pages, Write, Numbers and Settings, under one bar that never
+changes. Text saves itself two seconds after you stop typing. Each entry is stamped
+with the time and with where you wrote it; the stamp sits under the date, and
+clicking it lets you correct it.
 
-It asks for the old password, re-encrypts every entry into the new journal, reloads
-each one to check it arrived intact, skips any it has already imported, and only then
-offers to delete the originals. If that old password is used anywhere else, change it
-there: it was once committed to this repository.
+The keys are the ones VS Code uses. The ones you will reach for most:
 
-## Writing and reading
+| Keys | Does |
+|---|---|
+| Ctrl+N, Ctrl+S, Ctrl+W | new entry, save now, close the entry |
+| Ctrl+P | go to an entry, by date or by its words |
+| Ctrl+Shift+P | every command, with its keys |
+| Ctrl+B | show or hide the entry sidebar |
+| Ctrl+F, Ctrl+Shift+F | find in this entry, search all entries |
+| Ctrl+G | go to a date |
+| Ctrl+PageUp, Ctrl+PageDown | newer and older entry |
+| Ctrl+1, Ctrl+2, Ctrl+, | Write, Numbers, Settings |
+| Ctrl+= and Ctrl+- | bigger and smaller text |
+| Alt+Up, Alt+Down, Ctrl+Shift+K | move a line, delete a line |
+| Ctrl+K Ctrl+S | all the shortcuts |
 
-The app opens on today's page with a prompt in faint italics. Text saves itself two
-seconds after you stop typing, and again whenever you leave the page. The date and
-labels fade while you type and come back when you move the mouse.
+## Where you wrote
 
-Your entries need the passphrase (or the remembered key) to open. They are listed
-newest first, grouped by month, and keyword search highlights every match.
+On the phone the stamp comes from GPS. On a computer it comes from the desktop's
+location service when it can say, and otherwise from the home spot you set in
+Settings by clicking a map. A stamp is written once, when the entry is started, so
+changing home later never moves old entries. If you seem to be far from home, a
+quiet line under the editor offers to update it, and Settings can move the
+home-stamped entries of any span of days to the right spot, for the month you
+forgot to.
 
-![The entry list, searching for "heron"](docs/screenshots/search.png)
+## Trackers
 
-| Key | Where | What it does |
-|---|---|---|
-| Escape | page | save and go to your entries |
-| Escape | entries | clear the search, or go back to a blank page |
-| Ctrl+S | page | save now |
-| Ctrl+N | page, entries, numbers | a new page |
-| / or Ctrl+F | entries | search |
-| Up, Down, Enter | entries | move through entries and open one |
-| Ctrl+, | anywhere | settings |
-| F11 | anywhere | full screen |
-| Ctrl+Q | anywhere | quit (after a last sync) |
-
-The daily prompt is chosen from the date, so every device shows the same one all day.
-To use your own prompts, copy `src/journal/prompts.txt` into your journal folder
-(`journal where` shows where that is) and edit it; it syncs like everything else.
+Settings → Trackers lets you add your own questions to the bottom of each new
+entry: a checkbox, a scale, a number with a unit, a short answer, or a choice.
+Renaming a question keeps its history, and archiving one hides it from new entries
+without touching old ones. The phone shows them too.
 
 ## Numbers
 
-"numbers" in the entry list counts everything: entries, words, streaks, a year of
-writing by day and by week, which hours you write in, your most used words (with
-common words like "the" left out), words you used for the first time this month, and
-any single word's use month by month. Hover over any mark to see its exact value.
+![The Numbers page: totals, a year of writing, and when you write](docs/screenshots/numbers.png)
 
-![The numbers view: totals, a year of writing, and when you write](docs/screenshots/numbers.png)
+The Numbers page counts entries, words and streaks, draws a year of writing by day
+and which hours you write in, sums up each tracker, and lists your most used words,
+the words new this month, and any one word's use over time. It fits Zipf's law and
+Heaps' law to your own writing on log-log axes. Hover over any mark for its value.
 
-It also fits two classic laws of word statistics to your own writing. Zipf's law says
-your r-th most used word appears about C / r^s times; Heaps' law says that after n
-words you have used about K * n^b different ones. Both are straight lines on log-log
-axes, fitted by least squares, with R² shown so you can see how well your writing
-obeys them.
+![The map of where you wrote, zoomed in on Boulder and Denver](docs/screenshots/map.png)
 
-![Log-log plots of the Zipf and Heaps fits](docs/screenshots/laws.png)
-
-`journal stats` prints the same numbers in a terminal.
-
-## Appearance
-
-Settings (Ctrl+,) change the theme (Black, Dim, Paper), text size, line height,
-column width, and two fonts: one for your writing, and a monospace one for dates and
-numbers so that figures line up. Changes show in a preview as you make them, and sync
-to your other devices.
-
-![Settings, with a live preview](docs/screenshots/settings.png)
-
-The bundled fonts are IM Fell Great Primer (the default for writing), Newsreader,
-iA Writer Quattro and Mono, the five Monaspace variants (Xenon is the default for
-details), DM Mono and IBM Plex Mono, all under the SIL Open Font License (see
-`src/journal/assets/fonts/licenses`). To use your own, put `.ttf` or `.otf` files in the
-fonts folder that `journal where` shows; they appear in settings on that computer.
-
-Every theme's text colors are tested to keep at least the 4.5:1 contrast that WCAG
-asks for body text.
+It also maps where you wrote, drawn entirely offline. Scroll or pinch to zoom, drag
+to move; click a dot to list those entries in the sidebar.
 
 ## Syncing through GitHub
 
-Sync uses a private GitHub repository as a mailbox for encrypted files. GitHub stores
-ciphertext only; it can see how many entries you have and when you sync, but not what
-they say.
+Sync uses a private GitHub repository as a mailbox for encrypted files. GitHub
+stores ciphertext only: it can see how many entries you have and when you sync,
+not what they say.
 
 1. Create an empty **private** repository, for example `journal-vault`.
 2. Create a [fine-grained personal access token](https://github.com/settings/personal-access-tokens)
    with access to that one repository and the permission **Contents: read and write**.
-3. Run, with your own user name:
+3. In Settings → Sync, enter the repository and the token.
 
-```bash
-journal sync-setup your-name/journal-vault
-```
-
-It asks for the token, stores it in your keychain (or tells you to set
-`JOURNAL_GITHUB_TOKEN` if there is no keychain), and syncs. From then on the app
-syncs when it opens, when you go to your entries after writing, every fifteen minutes,
-and when you quit. `journal sync` syncs from a terminal.
-
-On a second computer, run the same `journal sync-setup` before anything else: it
-brings the whole journal down, and your passphrase opens it there.
+The token is kept in your keyring. From then on the journal syncs when it opens, a
+minute after you stop writing, every fifteen minutes, and when you close it; the
+status at the right of the bar says how it went, and clicking it syncs now. On a
+second computer, choose "Already keeping this journal on another computer?" the
+first time it opens.
 
 If the same entry was edited on two devices between syncs, both versions are kept,
 so nothing is ever silently lost.
 
 ## The phone
 
-On the phone the app is write-only. It holds the journal's public key and a token,
+![The phone app: the date, a GPS stamp, a prompt, the text and the trackers](docs/screenshots/phone.png)
+
+The phone can only add entries. It holds the journal's public key and a token,
 never the key that decrypts, so a lost phone gives away nothing you have written:
 revoke its token on GitHub and it can no longer even add entries.
 
-![Capture mode on a phone-sized screen](docs/screenshots/phone.png)
+Install `journal.apk` from the [latest release](https://github.com/andrewblodgett/minimalist_journal/releases/tag/latest).
+Then, with sync working on your computer, choose Settings → Phone → "Write a
+pairing file", copy the file to the phone, and choose it in the app. Delete it from
+both afterwards: it holds the token.
 
-You write, the page is sealed at every pause, and "done" files the entry and gives you
-a fresh page. Finished entries wait in an outbox until the phone is online, go to
-GitHub in one commit, and are then deleted from the phone. The phone downloads only
-your settings and prompts, so it looks like your desktop and shows the same prompt.
+You write, the page is sealed at every pause, and Done files the entry and gives
+you a fresh page. Finished entries wait on the phone until it is online, go to
+GitHub together, and are then deleted from the phone. The phone downloads only your
+settings, prompts and tracker questions, so it looks like your computer and asks the
+same prompt.
 
-To set it up, after sync works on your computer:
+## Appearance
 
-```bash
-journal pair-phone
-```
+Settings → Appearance changes the theme (Black, Dim, Paper), the text size, line
+height and column width, and three fonts: one for your writing, one for the
+interface, and one for figures. Every theme's text keeps at least the 4.5:1 contrast
+WCAG asks of body text. Your own `.ttf` and `.otf` files in
+`~/.local/share/minimalist-journal/fonts` appear in the font menus.
 
-This writes `journal-pairing.json`. Give the phone its own token when asked, so you
-can revoke it separately. Copy the file to the phone, choose it on the app's pairing
-screen, then delete it from both devices (it contains the token).
+On a desktop that can blur what is behind a window, such as COSMIC, "Frosted glass"
+lets your wallpaper show through, softly.
 
-Building the app needs a Java 17 JDK and the Android SDK; `flet build` fetches
-Flutter itself. With the phone connected by USB:
+## Also in Settings
 
-```bash
-scripts/build_apk.sh --spike --install
-```
-
-builds a small test app first. It checks, on the phone itself, that the encryption
-library has ML-KEM, that HTTPS to GitHub works, and that storage survives a restart;
-read the results with `adb logcat -d | grep journal-spike`. If they pass:
-
-```bash
-scripts/build_apk.sh --install
-```
-
-You can try capture mode on a computer with `journal --capture`.
-
-## Reminders
-
-`journal remind` shows today's prompt as a desktop notification, unless you have
-already written today. To get it every evening at nine, install the systemd user
-timer in `contrib/systemd` (the files explain how, and how to change the time).
-
-## Export and backup
-
-```bash
-journal export ~/journal-markdown
-```
-
-writes every entry as a Markdown file with its dates in front matter. The output is
-plain text, so keep it somewhere private.
-
-```bash
-journal backup ~/Backups
-```
-
-zips the encrypted journal, which is safe to store anywhere and needs your passphrase
-to read. With sync on, the GitHub repository's history is a second backup.
+A daily reminder (a notification at an hour you choose, unless you have already
+written that day), changing the passphrase, remembering it on this computer, and
+exporting every entry as Markdown.
 
 ## How the encryption works
 
 Entries are encrypted with a public key, which is why writing never needs the
-passphrase: the computer and the phone both hold the public key, and only the private
-key can decrypt.
+passphrase: the computer and the phone both hold the public key, and only the
+private key can decrypt.
 
 The key exchange is X-Wing, an IETF draft that combines ML-KEM-768 (the NIST
-post-quantum standard, FIPS 203) with X25519, and hashes both shared secrets together
-with SHA3-256. It stays secure as long as either half does: ML-KEM against a future
-quantum computer, X25519 against a break in the much newer lattice scheme. Each entry
-gets a fresh shared secret, which HKDF-SHA256 turns into a ChaCha20-Poly1305 key; the
-entry's id is bound in as associated data, so entries cannot be swapped or altered
-undetected.
+post-quantum standard, FIPS 203) with X25519, and hashes both shared secrets
+together with SHA3-256. It stays secure as long as either half does: ML-KEM against
+a future quantum computer, X25519 against a break in the much newer lattice scheme.
+Each entry gets a fresh shared secret, which HKDF-SHA256 turns into a
+ChaCha20-Poly1305 key; the entry's id is bound in as associated data, so entries
+cannot be swapped or altered undetected.
 
 The private key is a 32-byte seed, stored in `vault.json` encrypted under a key
-derived from your passphrase with Argon2id (64 MiB of memory, 3 passes), which makes
-each guess at your passphrase slow and expensive. The X-Wing code is tested against
-vectors from an independent implementation (@noble/post-quantum).
+derived from your passphrase with Argon2id (64 MiB of memory, 3 passes), which
+makes each guess at your passphrase slow and expensive. The tracker questions are
+encrypted with a separate key derived from the seed, which the phone also holds, so
+the phone can show them but still not read an entry. The X-Wing code is tested
+against vectors from an independent implementation (@noble/post-quantum), and
+against a journal written by the earlier Python version.
 
 | Threat | Protected? |
 |---|---|
 | Someone copies the encrypted files and waits for a quantum computer | Yes: ML-KEM-768 and 256-bit symmetric keys |
 | ML-KEM turns out to be broken classically | Yes: the X25519 half still holds |
 | Someone guesses your passphrase from `vault.json` | Only as strong as the passphrase; Argon2id makes each guess costly |
-| A lost or stolen phone | It holds no decryption key; revoke its token |
+| A lost or stolen phone | It holds no key that reads entries; revoke its token |
 | Malware running as you on your computer | No: it could read the remembered key or your keystrokes |
 | Someone with the public key and repository access adds fake entries | No: encryption gives secrecy, not proof of who wrote an entry |
 | GitHub learning when and how much you write | No: commit times and entry counts are visible |
 
 ## Developing
 
+You need [Flutter](https://docs.flutter.dev/get-started/install/linux) and, for the
+Linux build, `clang cmake ninja-build pkg-config libgtk-3-dev libwayland-dev`.
+
 ```bash
-uv sync
+flutter test
 ```
 
 ```bash
-uv run pytest
+flutter analyze && dart format -l 100 lib test tool
 ```
 
 ```bash
-uv run ruff check . && uv run ruff format --check .
+flutter run -d linux
 ```
 
-To time the parts that grow with the journal (loading, the entry list, the Numbers
-report) on invented journals of 247 and 3,650 entries:
+The code is in `lib`. `lib/core` is plain Dart with no Flutter in it (encryption,
+the vault, sync, the phone's outbox, search, stats), and the tests exercise it
+directly, including whole syncs against a fake GitHub served on localhost.
+`lib/platform` talks to the system (the window, GeoClue, the keyring, Android), and
+`lib/ui` is the interface, built on Flutter's widgets layer without Material. The
+Linux runner in `linux/runner` draws the window's frame and asks the compositor for
+the blur; the Android side is one small file, `MainActivity.kt`.
 
-```bash
-uv run python scripts/benchmark.py
-```
+Every push runs the checks on GitHub; a push to main also builds both apps and puts
+them on the `latest` release. The phone app is released only when it can be signed
+with the journal's own key (the `ANDROID_KEYSTORE` and `ANDROID_KEYSTORE_PASSWORD`
+repository secrets), because Android installs an update only over an app signed
+with the same key.
 
-The code is in `src/journal`. The modules below the UI (`crypto`, `vault`, `entry`,
-`sync`, `capture`, `stats`, `search`, `export`, `legacy`) are plain Python with no Flet
-in them, and the tests exercise them directly, including whole syncs against an
-in-memory GitHub. The views in `src/journal/ui` are thin layers over them. The bundled
-fonts were built from Fontsource with `scripts/build_fonts.py`.
+Three tools in `tool/` made files that are committed, and one measures:
+
+| Tool | Does |
+|---|---|
+| `build_fonts.dart` | downloads the bundled fonts from Fontsource |
+| `build_map.dart` | downloads Natural Earth's shapes and simplifies them into `assets/map` |
+| `benchmark.dart` | times unlocking, loading, search and the Numbers report on invented journals |
+
+## Credits
+
+The bundled fonts are under the SIL Open Font License (see `assets/fonts/licenses`).
+The map is drawn from [Natural Earth](https://www.naturalearthdata.com), which is in
+the public domain.

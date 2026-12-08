@@ -2,8 +2,8 @@
 /// notification at the hour you chose, unless an entry was saved that day.
 ///
 /// The timer runs a short shell script, not the app, so nothing stays running.
-/// The unit names match the files the first version of the app shipped in
-/// contrib/systemd, so turning the reminder on here replaces those.
+/// The unit names match the ones the Python version of the app shipped, so
+/// turning the reminder on here replaces those if you installed them.
 library;
 
 import 'dart:io';
