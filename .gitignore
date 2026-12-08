@@ -1,8 +1,10 @@
-# Journal data never belongs in the repository, even encrypted.
+# Journal data never belongs in the repository, even encrypted. (The first
+# version's folders are matched only at the top, so the test fixtures named
+# after them under test/data are kept.)
 vault/
 *.vault/
-saved_entries/
-test_entries/
+/saved_entries/
+/test_entries/
 
 # Flutter and Dart
 .dart_tool/
