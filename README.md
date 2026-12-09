@@ -50,7 +50,24 @@ The keys are the ones VS Code uses. The ones you will reach for most:
 | Ctrl+1, Ctrl+2, Ctrl+, | Write, Numbers, Settings |
 | Ctrl+= and Ctrl+- | bigger and smaller text |
 | Alt+Up, Alt+Down, Ctrl+Shift+K | move a line, delete a line |
+| Tab, Ctrl+Right, Esc | take the suggested words, take one of them, hide them |
+| Ctrl+. | fixes for the underlined word before the caret |
 | Ctrl+K Ctrl+S | all the shortcuts |
+
+## Spelling and suggestions
+
+When a space or a new line follows a plain slip ("teh", "dont", "i"), the slip is
+fixed; Backspace or Ctrl+Z straight after puts back what you typed and leaves that
+word alone. A word that looks wrong without an obvious fix gets a wavy underline
+instead, and Ctrl+. or a right-click lists the likeliest fixes. At the end of the
+text, the likely rest of the word you are typing shows faintly after the caret, and
+after a phrase you often write, the words that usually follow it.
+
+It all runs on your computer. The bundled word list ([SCOWL](http://wordlist.aspell.net/)
+for which words exist, [wordfreq](https://github.com/rspeer/wordfreq) for how common
+they are) is combined with counts of the words and phrases in your own entries,
+learned in memory while the journal is unlocked and forgotten when it locks. Settings →
+Writing turns either part off.
 
 ## Where you wrote
 

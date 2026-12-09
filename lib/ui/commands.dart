@@ -77,13 +77,17 @@ Binding _chord(LogicalKeyboardKey second) =>
 
 List<Command> buildCommands(AppState app) {
   final journal = app.journal, editor = app.editor, shell = app.shell, window = app.window;
+  final aids = editor.aids;
   bool editing() => editor.focus.hasFocus;
+  bool suggesting() => editing() && aids.hasSuggestion;
   bool finding() => editor.findOpen;
   void lines(TextEditingValue Function(TextEditingValue) change) =>
       editor.controller.value = change(editor.controller.value);
   void textSize(int Function(int) change) => journal.changeSettings(
     journal.settings.copyWith(textSize: change(journal.settings.textSize)),
   );
+  void settings(Settings Function(Settings) change) =>
+      journal.changeSettings(change(journal.settings));
 
   return [
     // --- entries ---
@@ -178,6 +182,62 @@ List<Command> buildCommands(AppState app) {
       textFieldKeys: [_ctrl(LogicalKeyboardKey.keyZ, shift: true)],
       keys: [_ctrl(LogicalKeyboardKey.keyY)],
       run: () => app.inEditor(const RedoTextIntent(SelectionChangedCause.keyboard)),
+    ),
+    Command(
+      id: 'edit.undoFix',
+      title: 'Undo the spelling fix',
+      group: CommandGroup.editing,
+      // Only straight after a fix; otherwise Ctrl+Z is the text field's undo.
+      keys: [_ctrl(LogicalKeyboardKey.keyZ)],
+      run: aids.undoFix,
+      available: () => editing() && aids.canUndoFix,
+    ),
+    Command(
+      id: 'edit.fixSpelling',
+      title: 'Fix the spelling…',
+      group: CommandGroup.editing,
+      keys: [_ctrl(LogicalKeyboardKey.period)],
+      run: aids.openOffer,
+      available: () => editing() && aids.wordToFix != null,
+    ),
+    Command(
+      id: 'edit.takeSuggestion',
+      title: 'Take the suggestion',
+      group: CommandGroup.editing,
+      // Whenever the editor has focus: a Tab pressed just as the suggestion
+      // goes should not send the next keys out of the editor.
+      keys: [_plain(LogicalKeyboardKey.tab)],
+      run: aids.takeSuggestion,
+      available: editing,
+    ),
+    Command(
+      id: 'edit.takeSuggestedWord',
+      title: 'Take one word of the suggestion',
+      group: CommandGroup.editing,
+      keys: [_ctrl(LogicalKeyboardKey.arrowRight)],
+      run: aids.takeSuggestedWord,
+      available: suggesting,
+    ),
+    Command(
+      id: 'edit.hideSuggestion',
+      title: 'Hide the suggestion',
+      group: CommandGroup.editing,
+      // Before find's Esc, so a first Esc hides the suggestion, a second closes find.
+      keys: [_plain(LogicalKeyboardKey.escape)],
+      run: aids.hideSuggestion,
+      available: suggesting,
+    ),
+    Command(
+      id: 'edit.spelling',
+      title: 'Spelling check on or off',
+      group: CommandGroup.editing,
+      run: () => settings((s) => s.copyWith(checkSpelling: !s.checkSpelling)),
+    ),
+    Command(
+      id: 'edit.suggestions',
+      title: 'Word suggestions on or off',
+      group: CommandGroup.editing,
+      run: () => settings((s) => s.copyWith(suggestWords: !s.suggestWords)),
     ),
     Command(
       id: 'edit.moveLineUp',

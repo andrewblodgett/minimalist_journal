@@ -15,6 +15,7 @@ class ThemeColors {
       faint = _opaque(theme.faint),
       rule = _opaque(theme.rule),
       mark = _opaque(theme.mark),
+      slip = _opaque(theme.slip),
       shades = [for (final shade in core.sequentialScale(theme)) _opaque(shade)],
       isDark = theme.isDark;
 
@@ -40,6 +41,9 @@ class ThemeColors {
 
   /// Search matches, and the selected row of a list.
   final Color mark;
+
+  /// The underline under a word that looks misspelled.
+  final Color slip;
 
   /// Shades for amounts in charts, from nothing (the rule color) to the most
   /// (ink): one hue, light to dark.

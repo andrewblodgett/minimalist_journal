@@ -90,7 +90,7 @@ class KeyRouter<T> {
   /// The value whose binding the key press completes, if any, given the
   /// bindings of everything that can run now. [run] is called with it.
   KeyOutcome handle(KeyEvent event, Iterable<(T, List<Binding>)> candidates, void Function(T) run) {
-    if (event is KeyUpEvent || _isModifier(event.logicalKey)) return KeyOutcome.ignored;
+    if (event is KeyUpEvent || isModifierKey(event.logicalKey)) return KeyOutcome.ignored;
     final first = _pending;
     if (first != null) {
       // The second half of a chord: whatever it is, the chord ends here.
@@ -122,13 +122,14 @@ class KeyRouter<T> {
   }
 
   void cancel() => _pending = null;
-
-  static bool _isModifier(LogicalKeyboardKey key) => LogicalKeyboardKey.collapseSynonyms({key}).any(
-    (k) => {
-      LogicalKeyboardKey.control,
-      LogicalKeyboardKey.shift,
-      LogicalKeyboardKey.alt,
-      LogicalKeyboardKey.meta,
-    }.contains(k),
-  );
 }
+
+/// Whether [key] is Ctrl, Shift, Alt or Super, on either side.
+bool isModifierKey(LogicalKeyboardKey key) => LogicalKeyboardKey.collapseSynonyms({key}).any(
+  (k) => {
+    LogicalKeyboardKey.control,
+    LogicalKeyboardKey.shift,
+    LogicalKeyboardKey.alt,
+    LogicalKeyboardKey.meta,
+  }.contains(k),
+);

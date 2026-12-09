@@ -52,6 +52,7 @@ class SettingsPage extends StatelessWidget {
               children: [
                 Text('Settings', style: look.type.heading),
                 _Appearance(app: app),
+                _Writing(journal: app.journal),
                 _Trackers(journal: app.journal),
                 _Home(journal: app.journal),
                 _Sync(journal: app.journal),
@@ -162,6 +163,44 @@ class _Buttons extends StatelessWidget {
 }
 
 // --- appearance ---
+
+class _Writing extends StatelessWidget {
+  const _Writing({required this.journal});
+
+  final Journal journal;
+
+  @override
+  Widget build(BuildContext context) {
+    final settings = journal.settings;
+    void change(Settings changed) => journal.changeSettings(changed);
+    return _Section('Writing', [
+      _Row(
+        'Spelling',
+        about:
+            'Fix plain slips as you type (Backspace puts the word back) and underline '
+            'words that look wrong. Ctrl+. lists fixes.',
+        control: Toggle(
+          value: settings.checkSpelling,
+          onChanged: (on) => change(settings.copyWith(checkSpelling: on)),
+        ),
+      ),
+      _Row(
+        'Suggestions',
+        about:
+            'Show the likely rest of a word, or a phrase you often write, after the caret. '
+            'Tab takes it.',
+        control: Toggle(
+          value: settings.suggestWords,
+          onChanged: (on) => change(settings.copyWith(suggestWords: on)),
+        ),
+      ),
+      const _Note(
+        'Both learn from your entries while the journal is unlocked, here on this computer. '
+        'Nothing you write is sent anywhere to be checked.',
+      ),
+    ]);
+  }
+}
 
 class _Appearance extends StatelessWidget {
   const _Appearance({required this.app});

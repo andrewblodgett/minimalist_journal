@@ -36,6 +36,8 @@ class Settings {
     this.theme = defaultTheme,
     this.frost = true,
     this.frostOpacity = 0.78,
+    this.checkSpelling = true,
+    this.suggestWords = true,
   });
 
   /// Entries, entry dates and page headings.
@@ -60,6 +62,12 @@ class Settings {
   /// How opaque the window stays when frosted (1 would hide the desktop).
   final double frostOpacity;
 
+  /// Underline words that look misspelled, and fix the plain slips as you type.
+  final bool checkSpelling;
+
+  /// Offer the rest of a word, or a phrase you often write, to take with Tab.
+  final bool suggestWords;
+
   Theme get colors => themes[theme] ?? themes[defaultTheme]!;
 
   Settings copyWith({
@@ -72,6 +80,8 @@ class Settings {
     String? theme,
     bool? frost,
     double? frostOpacity,
+    bool? checkSpelling,
+    bool? suggestWords,
   }) => Settings(
     textFont: textFont ?? this.textFont,
     interfaceFont: interfaceFont ?? this.interfaceFont,
@@ -82,6 +92,8 @@ class Settings {
     theme: theme ?? this.theme,
     frost: frost ?? this.frost,
     frostOpacity: frostOpacity ?? this.frostOpacity,
+    checkSpelling: checkSpelling ?? this.checkSpelling,
+    suggestWords: suggestWords ?? this.suggestWords,
   ).clamped();
 
   Settings clamped() {
@@ -101,6 +113,8 @@ class Settings {
       theme: themes.containsKey(theme) ? theme : defaultTheme,
       frost: frost,
       frostOpacity: round2(clamp('frost_opacity', frostOpacity)),
+      checkSpelling: checkSpelling,
+      suggestWords: suggestWords,
     );
   }
 
@@ -114,6 +128,8 @@ class Settings {
     required this.theme,
     required this.frost,
     required this.frostOpacity,
+    required this.checkSpelling,
+    required this.suggestWords,
   });
 
   Map<String, Object> toJson() => {
@@ -126,6 +142,8 @@ class Settings {
     'theme': theme,
     'frost': frost,
     'frost_opacity': frostOpacity,
+    'check_spelling': checkSpelling,
+    'suggest_words': suggestWords,
   };
 
   /// Reads both this app's file and the Python app's (whose `detail_font` was a
@@ -150,6 +168,8 @@ class Settings {
       theme: read('theme', defaults.theme),
       frost: read('frost', defaults.frost),
       frostOpacity: read('frost_opacity', defaults.frostOpacity),
+      checkSpelling: read('check_spelling', defaults.checkSpelling),
+      suggestWords: read('suggest_words', defaults.suggestWords),
     ).clamped();
   }
 }

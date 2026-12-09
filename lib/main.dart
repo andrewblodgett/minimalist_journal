@@ -18,6 +18,7 @@ import 'ui/capture/capture_session.dart';
 import 'ui/editor_session.dart';
 import 'ui/journal.dart';
 import 'ui/shell.dart';
+import 'ui/writing_aids.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -32,9 +33,10 @@ Future<void> main() async {
 Future<void> _startComputer(String bundledPrompts) async {
   final places = Places.linux();
   final journal = Journal(places: places, bundledPrompts: bundledPrompts);
+  final words = WordKnowledge(journal, lexicon: WordKnowledge.loadBundled());
   final app = AppState(
     journal: journal,
-    editor: EditorSession(journal),
+    editor: EditorSession(journal, words: words),
     shell: Shell(),
     window: AppWindow(),
     userFonts: await loadUserFonts(places.userFonts),

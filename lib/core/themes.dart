@@ -16,6 +16,7 @@ class Theme {
     required this.faint,
     required this.rule,
     required this.mark,
+    required this.slip,
   });
 
   final String name;
@@ -39,6 +40,10 @@ class Theme {
   /// Search-match highlight background.
   final int mark;
 
+  /// The wavy underline under a word that looks misspelled: a muted red, the
+  /// color spell checkers have taught everyone to read (decorative, like rule).
+  final int slip;
+
   Map<String, int> get textColors => {'ink': ink, 'detail': detail, 'faint': faint};
 
   bool get isDark => relativeLuminance(ground) < 0.2;
@@ -54,6 +59,7 @@ const themes = <String, Theme>{
     faint: 0x78756F,
     rule: 0x2A2927,
     mark: 0x3B3934,
+    slip: 0xB5654F,
   ),
   'dim': Theme(
     name: 'dim',
@@ -64,6 +70,7 @@ const themes = <String, Theme>{
     faint: 0x8A867F,
     rule: 0x33322F,
     mark: 0x45433E,
+    slip: 0xC0735C,
   ),
   'paper': Theme(
     name: 'paper',
@@ -74,6 +81,7 @@ const themes = <String, Theme>{
     faint: 0x6B6760,
     rule: 0xDCD7CC,
     mark: 0xE3DDCF,
+    slip: 0xA8452C,
   ),
 };
 

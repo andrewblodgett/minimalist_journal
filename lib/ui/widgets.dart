@@ -305,6 +305,7 @@ class PlainField extends StatefulWidget {
     this.keyboardType,
     this.inputFormatters,
     this.editableKey,
+    this.menuItemsAt,
   });
 
   final TextEditingController controller;
@@ -326,6 +327,10 @@ class PlainField extends StatefulWidget {
   /// For a page that needs the laid-out text, say to place the caret from a
   /// click outside the field.
   final GlobalKey<EditableTextState>? editableKey;
+
+  /// Choices for the right-click menu, above Cut, Copy and Paste, given where
+  /// in the text the click was (as an offset).
+  final List<MenuItem> Function(int offset)? menuItemsAt;
 
   @override
   State<PlainField> createState() => _PlainFieldState();
@@ -357,6 +362,28 @@ class _PlainFieldState extends State<PlainField>
     if (show != _showHandles) setState(() => _showHandles = show);
   }
 
+  /// The field's own right-click choices, for the place clicked. Each closes
+  /// the menu before it acts.
+  List<MenuItem> _extras(EditableTextState state) {
+    final itemsAt = widget.menuItemsAt;
+    if (itemsAt == null) return const [];
+    final clicked = state.renderEditable.getPositionForPoint(
+      state.contextMenuAnchors.primaryAnchor,
+    );
+    return [
+      for (final item in itemsAt(clicked.offset))
+        MenuItem(
+          item.label,
+          item.onTap == null
+              ? null
+              : () {
+                  state.hideToolbar();
+                  item.onTap!();
+                },
+        ),
+    ];
+  }
+
   @override
   Widget build(BuildContext context) {
     final look = Look.of(context);
@@ -381,10 +408,10 @@ class _PlainFieldState extends State<PlainField>
       onChanged: widget.onChanged,
       onSubmitted: widget.onSubmitted,
       rendererIgnoresPointer: true,
-      selectionControls: _touchScreen ? _touchHandles : emptyTextSelectionControls,
+      selectionControls: _touchScreen ? _touchHandles : _noHandles,
       showSelectionHandles: _showHandles,
       onSelectionChanged: _selectionChanged,
-      contextMenuBuilder: (context, state) => _ContextMenu(state: state),
+      contextMenuBuilder: (context, state) => _ContextMenu(state: state, extras: _extras(state)),
     );
     return MouseRegion(
       cursor: SystemMouseCursors.text,
@@ -417,10 +444,18 @@ bool get _touchScreen =>
     defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.iOS;
 
 final _touchHandles = _TouchHandles();
+final _noHandles = _NoHandles();
+
+// Both mix in TextSelectionHandleControls, which tells EditableText to build
+// the menu with contextMenuBuilder; plain EmptyTextSelectionControls would
+// have it build their own toolbar, which is empty.
+
+/// For a mouse: no handles.
+class _NoHandles extends EmptyTextSelectionControls with TextSelectionHandleControls {}
 
 /// Selection handles for a finger: an ink drop under each end of a selection,
 /// or under the caret, whose one square corner points at the text.
-class _TouchHandles extends EmptyTextSelectionControls {
+class _TouchHandles extends EmptyTextSelectionControls with TextSelectionHandleControls {
   static const _size = 22.0;
 
   @override
@@ -564,9 +599,12 @@ class _BoxedFieldState extends State<BoxedField> {
 
 /// Cut, copy, paste and select all, at the pointer.
 class _ContextMenu extends StatelessWidget {
-  const _ContextMenu({required this.state});
+  const _ContextMenu({required this.state, required this.extras});
 
   final EditableTextState state;
+
+  /// The field's own choices, shown first.
+  final List<MenuItem> extras;
 
   static const _labels = {
     ContextMenuButtonType.cut: 'Cut',
@@ -577,43 +615,90 @@ class _ContextMenu extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final look = Look.of(context);
-    final items = state.contextMenuButtonItems.where((item) => _labels.containsKey(item.type));
+    final edits = [
+      for (final item in state.contextMenuButtonItems)
+        if (_labels[item.type] case final label?) MenuItem(label, item.onPressed),
+    ];
     return CustomSingleChildLayout(
-      delegate: _AtPoint(state.contextMenuAnchors.primaryAnchor),
-      child: Container(
-        width: 160,
-        padding: const EdgeInsets.symmetric(vertical: 4),
-        decoration: BoxDecoration(
-          color: look.colors.ground,
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: look.colors.rule),
-          boxShadow: const [
-            BoxShadow(color: Color(0x33000000), blurRadius: 16, offset: Offset(0, 4)),
-          ],
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            for (final item in items)
-              Clickable(
-                onTap: item.onPressed,
-                builder: (context, hovered, focused) => Container(
-                  color: hovered || focused ? look.colors.mark : null,
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
-                  child: Text(_labels[item.type]!, style: look.type.label),
-                ),
+      delegate: PlaceAt(state.contextMenuAnchors.primaryAnchor),
+      child: MenuPanel(groups: [extras, edits]),
+    );
+  }
+}
+
+/// One choice in a [MenuPanel]. With no [onTap] it is a note, shown faintly.
+class MenuItem {
+  const MenuItem(this.label, this.onTap);
+
+  final String label;
+  final VoidCallback? onTap;
+}
+
+/// Choices in a bordered panel: the right-click menu, and the spelling fixes
+/// Ctrl+. offers. A rule divides the groups. [highlighted] is the choice the
+/// arrow keys are on, counting down through all the groups.
+class MenuPanel extends StatelessWidget {
+  const MenuPanel({super.key, required this.groups, this.highlighted});
+
+  final List<List<MenuItem>> groups;
+  final int? highlighted;
+
+  @override
+  Widget build(BuildContext context) {
+    final look = Look.of(context);
+    final rows = <Widget>[];
+    var index = 0;
+    for (final group in groups.where((group) => group.isNotEmpty)) {
+      if (rows.isNotEmpty) {
+        rows.add(const Padding(padding: EdgeInsets.symmetric(vertical: 4), child: Hairline()));
+      }
+      for (final item in group) {
+        final lit = index++ == highlighted;
+        rows.add(
+          Clickable(
+            onTap: item.onTap,
+            builder: (context, hovered, focused) => Container(
+              color: lit || hovered || focused ? look.colors.mark : null,
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+              child: Text(
+                item.label,
+                style: item.onTap == null
+                    ? look.type.label.copyWith(color: look.colors.faint)
+                    : look.type.label,
               ),
-          ],
+            ),
+          ),
+        );
+      }
+    }
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minWidth: 160, maxWidth: 320),
+      child: IntrinsicWidth(
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          decoration: BoxDecoration(
+            color: look.colors.ground,
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(color: look.colors.rule),
+            boxShadow: const [
+              BoxShadow(color: Color(0x33000000), blurRadius: 16, offset: Offset(0, 4)),
+            ],
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: rows,
+          ),
         ),
       ),
     );
   }
 }
 
-class _AtPoint extends SingleChildLayoutDelegate {
-  _AtPoint(this.point);
+/// Lays its child out at [point], moved left or up as far as it must be to
+/// stay inside.
+class PlaceAt extends SingleChildLayoutDelegate {
+  PlaceAt(this.point);
 
   final Offset point;
 
@@ -627,7 +712,7 @@ class _AtPoint extends SingleChildLayoutDelegate {
   );
 
   @override
-  bool shouldRelayout(_AtPoint oldDelegate) => point != oldDelegate.point;
+  bool shouldRelayout(PlaceAt oldDelegate) => point != oldDelegate.point;
 }
 
 /// Thin scrollbars in the theme's colors, and drag-to-scroll with a mouse off

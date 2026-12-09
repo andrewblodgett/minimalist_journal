@@ -18,19 +18,30 @@ import '../core/prompts.dart';
 import '../core/search.dart';
 import '../core/text.dart';
 import 'journal.dart';
+import 'writing_aids.dart';
 
 const autosaveDelay = Duration(seconds: 2);
 
 class EditorSession extends ChangeNotifier {
-  EditorSession(this.journal) {
+  /// With [words], the editor checks spelling and suggests words (see
+  /// writing_aids.dart); without, it is plain.
+  EditorSession(this.journal, {WordKnowledge? words}) {
+    aids = WritingAids(
+      controller: controller,
+      focus: focus,
+      settings: () => journal.settings,
+      knowledge: words,
+    );
+    controller.aids = aids; // so it can draw them
     controller.addListener(_onEdit);
     journal.addListener(_onJournalChanged);
     newEntry();
   }
 
   final Journal journal;
-  final controller = TextEditingController();
+  final controller = EditorTextController();
   final focus = FocusNode(debugLabel: 'editor');
+  late final WritingAids aids;
 
   /// Null for a new page that has not been saved yet.
   Entry? get entry => _entry;
@@ -73,6 +84,9 @@ class EditorSession extends ChangeNotifier {
 
   Timer? _autosave;
   bool _settingText = false;
+
+  /// The text as [_onEdit] last saw it.
+  String _lastText = '';
   int _locating = 0;
 
   // --- opening ---
@@ -109,6 +123,7 @@ class EditorSession extends ChangeNotifier {
       selection: TextSelection.collapsed(offset: text.length),
     );
     _settingText = false;
+    _lastText = text;
     _words = wordCount(text);
     _dirty = false;
     _updateFind();
@@ -135,9 +150,10 @@ class EditorSession extends ChangeNotifier {
   void _onEdit() {
     if (_settingText) return;
     final text = controller.text;
-    final changed = _entry == null ? text.isNotEmpty : text != _entry!.body;
+    // Only the selection moved, or the writing aids are drawn again.
+    if (text == _lastText) return;
+    _lastText = text;
     _updateFind();
-    if (!changed && !_dirty) return; // only the selection moved
     _dirty = true;
     _words = wordCount(text);
     _status = '';
@@ -295,6 +311,7 @@ class EditorSession extends ChangeNotifier {
     save();
     _autosave?.cancel();
     journal.removeListener(_onJournalChanged);
+    aids.dispose();
     controller.dispose();
     focus.dispose();
     super.dispose();

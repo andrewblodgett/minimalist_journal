@@ -17,6 +17,7 @@ import '../core/dates.dart';
 import '../core/entry.dart';
 import '../core/geo.dart';
 import '../core/map_data.dart';
+import '../core/words.dart';
 import 'app_state.dart';
 import 'editor_session.dart';
 import 'form_fields.dart';
@@ -25,6 +26,7 @@ import 'look.dart';
 import 'map_view.dart';
 import 'sidebar.dart';
 import 'widgets.dart';
+import 'writing_aids.dart';
 
 const _fadeDuration = Duration(milliseconds: 400);
 
@@ -81,15 +83,35 @@ class _EditorPane extends StatefulWidget {
 class _EditorPaneState extends State<_EditorPane> {
   final _scroll = ScrollController();
   final _text = GlobalKey<EditableTextState>();
+  final _stack = GlobalKey();
   bool _fixingLocation = false;
 
   AppState get app => widget.app;
   EditorSession get editor => app.editor;
 
   @override
+  void initState() {
+    super.initState();
+    _scroll.addListener(editor.aids.closeOffer); // it would be left behind
+  }
+
+  @override
   void dispose() {
     _scroll.dispose();
     super.dispose();
+  }
+
+  /// Where the fix menu goes: just under [word], in the pane's coordinates.
+  Offset? _under(WordAt word) {
+    final text = _text.currentState?.renderEditable;
+    final pane = _stack.currentContext?.findRenderObject() as RenderBox?;
+    if (text == null || pane == null || !text.attached) return null;
+    final boxes = text.getBoxesForSelection(
+      TextSelection(baseOffset: word.start, extentOffset: word.end),
+    );
+    if (boxes.isEmpty) return null;
+    final corner = Offset(boxes.first.left, boxes.first.bottom + 4);
+    return pane.globalToLocal(text.localToGlobal(corner));
   }
 
   /// A click on the page outside the text: the caret goes where the text is
@@ -113,6 +135,7 @@ class _EditorPaneState extends State<_EditorPane> {
       children: [
         Expanded(
           child: Stack(
+            key: _stack,
             children: [
               LayoutBuilder(
                 builder: (context, constraints) {
@@ -153,6 +176,20 @@ class _EditorPaneState extends State<_EditorPane> {
                 builder: (context, _) => editor.findOpen
                     ? Positioned(top: 12, right: 20, child: _FindBar(app: app))
                     : const SizedBox.shrink(),
+              ),
+              ListenableBuilder(
+                listenable: editor.aids,
+                builder: (context, _) {
+                  final offer = editor.aids.offer;
+                  final at = offer == null ? null : _under(offer.word);
+                  if (offer == null || at == null) return const SizedBox.shrink();
+                  return Positioned.fill(
+                    child: CustomSingleChildLayout(
+                      delegate: PlaceAt(at),
+                      child: FixMenu(aids: editor.aids, offer: offer, editorFocus: editor.focus),
+                    ),
+                  );
+                },
               ),
             ],
           ),
@@ -201,6 +238,8 @@ class _EditorPaneState extends State<_EditorPane> {
           maxLines: null,
           autofocus: true,
           hint: editor.entry == null ? 'Begin anywhere.' : null,
+          inputFormatters: [editor.aids.formatter],
+          menuItemsAt: editor.aids.menuItemsAt,
         ),
         if (fields.isNotEmpty) ...[
           const SizedBox(height: 48),

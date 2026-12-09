@@ -339,13 +339,16 @@ class Completion {
 }
 
 class LanguageModel {
-  LanguageModel(this.lexicon, [Usage? usage]) : usage = usage ?? Usage.empty;
+  /// [accepted] is the words you told the editor to leave alone this session,
+  /// shared with the model that replaces this one when the entries change.
+  LanguageModel(this.lexicon, [Usage? usage, Set<String>? accepted])
+    : usage = usage ?? Usage.empty,
+      _accepted = accepted ?? {};
 
   final Lexicon lexicon;
   final Usage usage;
 
-  /// Words you told the editor to leave alone, this session.
-  final _accepted = <String>{};
+  final Set<String> _accepted;
   final _learned = <String, bool>{};
 
   /// How sure completion must be of a word before offering it.
