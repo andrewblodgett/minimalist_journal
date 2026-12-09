@@ -45,6 +45,19 @@ bool _isSpace(int c) =>
 /// finds them, with curly apostrophes made straight.
 List<String> tokenize(String text) {
   final words = <String>[];
+  forEachWord(text, (start, end) {
+    final word = text.substring(start, end);
+    words.add(
+      (word.contains(rightSingleQuote) ? word.replaceAll(rightSingleQuote, "'") : word)
+          .toLowerCase(),
+    );
+  });
+  return words;
+}
+
+/// Calls [found] with where each word in [text] starts and ends, as
+/// [wordPattern] finds them.
+void forEachWord(String text, void Function(int start, int end) found) {
   var i = 0;
   while (i < text.length) {
     var step = _letterAt(text, i);
@@ -53,7 +66,6 @@ List<String> tokenize(String text) {
       continue;
     }
     final start = i;
-    var curly = false;
     while (step > 0) {
       i += step;
       step = _letterAt(text, i);
@@ -62,17 +74,14 @@ List<String> tokenize(String text) {
     while (i < text.length && _isJoiner(text.codeUnitAt(i))) {
       step = _letterAt(text, i + 1);
       if (step == 0) break;
-      curly |= text.codeUnitAt(i) == 0x2019;
       i++;
       while (step > 0) {
         i += step;
         step = _letterAt(text, i);
       }
     }
-    final word = text.substring(start, i);
-    words.add((curly ? word.replaceAll(rightSingleQuote, "'") : word).toLowerCase());
+    found(start, i);
   }
-  return words;
 }
 
 bool _isJoiner(int c) => c == 0x27 || c == 0x2019 || c == 0x2D; // ' ’ -

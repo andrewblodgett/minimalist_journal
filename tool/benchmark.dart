@@ -13,6 +13,7 @@ import 'package:journal/core/moment.dart';
 import 'package:journal/core/search.dart';
 import 'package:journal/core/stats.dart';
 import 'package:journal/core/vault.dart';
+import 'package:journal/core/words.dart';
 
 const _sizes = [247, 3650];
 const _vocabulary =
@@ -48,6 +49,12 @@ Future<void> main() async {
     crypto.PrivateKey.fromSeed(vault.seed);
     stdout.writeln(
       'Derive the X-Wing key from the seed:        ${_ms(watch).toStringAsFixed(2)} ms',
+    );
+
+    watch.reset();
+    final lexicon = Lexicon.parse(File('assets/words/english.txt').readAsStringSync());
+    stdout.writeln(
+      'Read the word list:                         ${_ms(watch).toStringAsFixed(0)} ms',
     );
 
     final random = Random(1);
@@ -94,6 +101,24 @@ Future<void> main() async {
       watch.reset();
       report(first.entries, Moment.now());
       final reportMs = _ms(watch);
+      // Spelling and completion: learning from every entry (in the
+      // background), then what the editor asks while you type.
+      watch.reset();
+      final usage = Usage.learn([for (final entry in first.entries) entry.body]);
+      final learnMs = _ms(watch);
+      final model = LanguageModel(lexicon, usage);
+      final page = first.entries.first.body;
+      watch.reset();
+      for (final word in words(page)) {
+        model.knows(word.text);
+      }
+      final checkMs = _ms(watch);
+      watch.reset();
+      model.complete(['down', 'to'], 'th');
+      final completeMs = _ms(watch);
+      watch.reset();
+      model.suggestions('yesterdya');
+      final suggestMs = _ms(watch);
       stdout.writeln('\n$size entries (${first.entries.fold(0, (n, e) => n + e.words)} words)');
       stdout.writeln('  seal and save, per entry:     ${sealMs.toStringAsFixed(2)} ms');
       stdout.writeln('  open one entry, one core:     ${openMs.toStringAsFixed(2)} ms');
@@ -102,6 +127,10 @@ Future<void> main() async {
       stdout.writeln('  unlock with the cache:        ${cachedMs.toStringAsFixed(0)} ms');
       stdout.writeln('  search, one keystroke:        ${searchMs.toStringAsFixed(1)} ms');
       stdout.writeln('  Numbers page report:          ${reportMs.toStringAsFixed(0)} ms');
+      stdout.writeln('  learn words and phrases:      ${learnMs.toStringAsFixed(0)} ms');
+      stdout.writeln('  spell-check one entry:        ${checkMs.toStringAsFixed(1)} ms');
+      stdout.writeln('  complete a word:              ${completeMs.toStringAsFixed(1)} ms');
+      stdout.writeln('  suggest fixes for a word:     ${suggestMs.toStringAsFixed(0)} ms');
     }
   } finally {
     temp.deleteSync(recursive: true);

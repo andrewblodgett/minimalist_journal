@@ -30,6 +30,7 @@ flutter:
   assets:
     - assets/prompts.txt
     - assets/map/
+    - assets/words/
   # fonts: begin (written by tool/build_fonts.dart)
   fonts:
     - family: IM Fell Great Primer
