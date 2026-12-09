@@ -1,6 +1,9 @@
 #include "my_application.h"
 
 #include <flutter_linux/flutter_linux.h>
+#ifdef GDK_WINDOWING_WAYLAND
+#include <gdk/gdkwayland.h>
+#endif
 
 #include "flutter/generated_plugin_registrant.h"
 #include "window_channel.h"
@@ -34,6 +37,19 @@ static void make_window_bare(GtkWindow* window) {
                                             GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
 }
 
+// GTK tells a compositor that offers to draw title bars (COSMIC and KDE do, through
+// KDE's decoration protocol) to draw one on any window without GTK's own, which a
+// bare window is. Say instead that the app draws its own, so there is only one.
+// GTK sends this when the window is first shown, so call it before then.
+static void keep_compositor_title_bar_off(GtkWindow* window) {
+#ifdef GDK_WINDOWING_WAYLAND
+  GdkWindow* gdk_window = gtk_widget_get_window(GTK_WIDGET(window));
+  if (gdk_window != nullptr && GDK_IS_WAYLAND_WINDOW(gdk_window)) {
+    gdk_wayland_window_announce_csd(gdk_window);
+  }
+#endif
+}
+
 // Implements GApplication::activate.
 static void my_application_activate(GApplication* application) {
   MyApplication* self = MY_APPLICATION(application);
@@ -51,6 +67,11 @@ static void my_application_activate(GApplication* application) {
   g_autoptr(FlDartProject) project = fl_dart_project_new();
   fl_dart_project_set_dart_entrypoint_arguments(
       project, self->dart_entrypoint_arguments);
+  // Draw with Skia rather than Impeller, Flutter's newer renderer: on Linux,
+  // Impeller still shows blank or half-drawn frames on some GPUs, which in a
+  // see-through window flash the desktop behind it (flutter/flutter#192915,
+  // #172079).
+  fl_dart_project_set_enable_impeller(project, FALSE);
 
   FlView* view = fl_view_new(project);
   GdkRGBA transparent = {0, 0, 0, 0};
@@ -62,7 +83,8 @@ static void my_application_activate(GApplication* application) {
   // Requires the view to be realized so we can start rendering.
   g_signal_connect_swapped(view, "first-frame", G_CALLBACK(first_frame_cb),
                            self);
-  gtk_widget_realize(GTK_WIDGET(view));
+  gtk_widget_realize(GTK_WIDGET(view));  // and the window with it
+  keep_compositor_title_bar_off(window);
 
   fl_register_plugins(FL_PLUGIN_REGISTRY(view));
   window_channel_attach(window, view);
