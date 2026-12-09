@@ -211,6 +211,34 @@ void main() {
     expect(app.editor.controller.text, 'An entry about the river.');
   });
 
+  testWidgets('the text sits in the middle of the window, and the whole page takes a click', (
+    tester,
+  ) async {
+    final app = await _showApp(tester);
+    tester.view.physicalSize = const Size(1800, 800);
+    final settings = app.journal.settings;
+    app.journal.changeSettings(settings.copyWith(textSize: 14, columnWidth: 45));
+    app.editor.controller.text = 'first line\nsecond line';
+    await tester.pump();
+
+    final text = find.byWidgetPredicate(
+      (widget) => widget is EditableText && widget.controller == app.editor.controller,
+    );
+    final box = tester.getRect(text);
+    expect(box.center.dx, moreOrLessEquals(900, epsilon: 1), reason: 'centred on the window');
+
+    final line = box.height / 2;
+    TextSelection selection() => app.editor.controller.selection;
+    await tester.tapAt(Offset(box.left - 30, box.top + line * 1.5));
+    expect(selection(), const TextSelection.collapsed(offset: 11), reason: 'start of line two');
+    await tester.tapAt(Offset(box.right + 30, box.top + line * 0.5));
+    expect(selection(), const TextSelection.collapsed(offset: 10), reason: 'end of line one');
+    await tester.tapAt(Offset(box.right + 30, box.bottom + 150));
+    expect(selection(), const TextSelection.collapsed(offset: 22), reason: 'end of the text');
+    expect(app.editor.focus.hasFocus, isTrue);
+    app.editor.save(); // and so end the autosave timer
+  });
+
   testWidgets('the Unlock link on a locked page leads to the passphrase', (tester) async {
     final app = await _showApp(tester);
     app.showPage(JournalPage.numbers);

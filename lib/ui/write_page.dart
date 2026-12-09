@@ -1,9 +1,11 @@
 /// The Write page: the entry sidebar (Ctrl+B) and the editor.
 ///
-/// The editor is a single column of text at your chosen width. Above it: the
-/// entry's date, its time and location stamp (click the stamp to correct it),
-/// and the day's prompt. Under it: your tracker form. While you type, the
-/// sidebar and the footer fade; moving the mouse brings them back.
+/// The editor is a single column of text at your chosen width, centred on the
+/// window as far as the sidebar allows. Above it: the entry's date, its time
+/// and location stamp (click the stamp to correct it), and the day's prompt.
+/// Under it: your tracker form. A click anywhere else on the page puts the
+/// caret in the nearest place in the text. While you type, the sidebar and the
+/// footer fade; moving the mouse brings them back.
 library;
 
 import 'dart:math' as math;
@@ -25,6 +27,9 @@ import 'sidebar.dart';
 import 'widgets.dart';
 
 const _fadeDuration = Duration(milliseconds: 400);
+
+/// Space either side of the text column.
+const _margin = 48.0;
 
 class WritePage extends StatelessWidget {
   const WritePage({super.key, required this.app});
@@ -75,6 +80,7 @@ class _EditorPane extends StatefulWidget {
 
 class _EditorPaneState extends State<_EditorPane> {
   final _scroll = ScrollController();
+  final _text = GlobalKey<EditableTextState>();
   bool _fixingLocation = false;
 
   AppState get app => widget.app;
@@ -86,9 +92,14 @@ class _EditorPaneState extends State<_EditorPane> {
     super.dispose();
   }
 
-  void _caretToEnd() {
-    final length = editor.controller.text.length;
-    editor.controller.selection = TextSelection.collapsed(offset: length);
+  /// A click on the page outside the text: the caret goes where the text is
+  /// nearest, so beside a line is its start or end, and below the text is its
+  /// last line.
+  void _placeCaretNear(Offset globalPosition) {
+    final text = _text.currentState?.renderEditable;
+    if (text == null) return;
+    final position = text.getPositionForPoint(globalPosition);
+    editor.controller.selection = TextSelection.collapsed(offset: position.offset);
     editor.focus.requestFocus();
   }
 
@@ -96,27 +107,46 @@ class _EditorPaneState extends State<_EditorPane> {
   Widget build(BuildContext context) {
     final look = Look.of(context);
     final column = columnPixels(look.type.body, look.settings.columnWidth);
+    // What the sidebar takes of the window, left of this pane.
+    final sidebar = app.shell.sidebarOpen ? sidebarWidth + Hairline.thickness : 0.0;
     return Column(
       children: [
         Expanded(
           child: Stack(
             children: [
               LayoutBuilder(
-                builder: (context, constraints) => SingleChildScrollView(
-                  controller: _scroll,
-                  child: Center(
-                    child: SizedBox(
-                      width: math.min(column + 96, constraints.maxWidth),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 48),
-                        child: ListenableBuilder(
-                          listenable: Listenable.merge([editor, app.journal]),
-                          builder: (context, _) => _page(look, constraints.maxHeight),
+                builder: (context, constraints) {
+                  final width = math.min(column + 2 * _margin, constraints.maxWidth);
+                  // Centred on the window rather than on this pane, so the text
+                  // stays put when the sidebar opens, as far as there is room.
+                  final centred = (constraints.maxWidth + sidebar - width) / 2 - sidebar;
+                  final left = centred.clamp(0.0, constraints.maxWidth - width);
+                  return MouseRegion(
+                    cursor: SystemMouseCursors.text,
+                    child: GestureDetector(
+                      onTapUp: (tap) => _placeCaretNear(tap.globalPosition),
+                      child: SingleChildScrollView(
+                        controller: _scroll,
+                        child: Padding(
+                          padding: EdgeInsets.only(left: left),
+                          child: Align(
+                            alignment: Alignment.topLeft,
+                            child: SizedBox(
+                              width: width,
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(horizontal: _margin),
+                                child: ListenableBuilder(
+                                  listenable: Listenable.merge([editor, app.journal]),
+                                  builder: (context, _) => _page(look, constraints.maxHeight),
+                                ),
+                              ),
+                            ),
+                          ),
                         ),
                       ),
                     ),
-                  ),
-                ),
+                  );
+                },
               ),
               ListenableBuilder(
                 listenable: editor,
@@ -164,6 +194,7 @@ class _EditorPaneState extends State<_EditorPane> {
         ],
         const SizedBox(height: 26),
         PlainField(
+          editableKey: _text,
           controller: editor.controller,
           focusNode: editor.focus,
           style: look.type.body,
@@ -180,12 +211,8 @@ class _EditorPaneState extends State<_EditorPane> {
             onChanged: editor.setTracker,
           ),
         ],
-        // Clicking below the text puts the caret at its end.
-        GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: _caretToEnd,
-          child: SizedBox(height: math.max(120, viewport * 0.45), width: double.infinity),
-        ),
+        // Room to click below the text, and to scroll its end up the window.
+        SizedBox(height: math.max(120, viewport * 0.45)),
       ],
     );
   }

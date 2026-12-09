@@ -123,10 +123,12 @@ class Hairline extends StatelessWidget {
 
   final bool vertical;
 
+  static const thickness = 1.0;
+
   @override
   Widget build(BuildContext context) => SizedBox(
-    width: vertical ? 1 : double.infinity,
-    height: vertical ? double.infinity : 1,
+    width: vertical ? thickness : double.infinity,
+    height: vertical ? double.infinity : thickness,
     child: ColoredBox(color: Look.of(context).colors.rule),
   );
 }
@@ -302,6 +304,7 @@ class PlainField extends StatefulWidget {
     this.textAlign = TextAlign.start,
     this.keyboardType,
     this.inputFormatters,
+    this.editableKey,
   });
 
   final TextEditingController controller;
@@ -320,13 +323,17 @@ class PlainField extends StatefulWidget {
   final TextInputType? keyboardType;
   final List<TextInputFormatter>? inputFormatters;
 
+  /// For a page that needs the laid-out text, say to place the caret from a
+  /// click outside the field.
+  final GlobalKey<EditableTextState>? editableKey;
+
   @override
   State<PlainField> createState() => _PlainFieldState();
 }
 
 class _PlainFieldState extends State<PlainField>
     implements TextSelectionGestureDetectorBuilderDelegate {
-  final _editable = GlobalKey<EditableTextState>();
+  late final _editable = widget.editableKey ?? GlobalKey<EditableTextState>();
   late final _gestures = TextSelectionGestureDetectorBuilder(delegate: this);
 
   @override
