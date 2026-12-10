@@ -82,6 +82,11 @@ then, under "Close in meaning", entries about the same thing in other words: "ti
 of my job" can find the day you wrote "the deadline wore me down". Each of those shows
 the part of the entry that matched.
 
+Under an open entry, "Close in meaning" lists up to three others about the same
+thing, so you can follow a thread back through the journal: the night before an
+interview leads to the week a deadline moved and the thesis meeting. An entry with
+nothing clearly like it lists none.
+
 This uses [gte-small](https://huggingface.co/thenlper/gte-small), a small language
 model (a 12-layer transformer, 33 million weights) that turns a passage into a list
 of 384 numbers so that passages about similar things get similar lists. It runs on

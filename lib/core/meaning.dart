@@ -9,6 +9,9 @@
 /// an entry is to the query is the largest dot product (cosine similarity)
 /// between the query's vector and any of its passages' vectors.
 ///
+/// The same scores find entries related to one another: an entry's passages,
+/// averaged into one direction ([EntryVectors.whole]), serve as the query.
+///
 /// Embedding takes about a second per passage, so the vectors are kept between
 /// runs, sealed with a key derived from the journal's seed like the unlock
 /// cache: they say a great deal about the text. Each entry's vectors are
@@ -19,7 +22,7 @@ library;
 
 import 'dart:convert';
 import 'dart:io';
-import 'dart:math' show max;
+import 'dart:math' show max, sqrt;
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart' show sha256;
@@ -135,6 +138,22 @@ class EntryVectors {
   final String textKey;
   final List<int> starts;
   final List<Float32List> vectors;
+
+  /// What the entry is about as a whole: the mean of its passages' vectors,
+  /// scaled back to length 1 so that it scores like any one of them.
+  Float32List get whole {
+    final sum = Float32List(vectors.first.length);
+    for (final vector in vectors) {
+      for (var i = 0; i < sum.length; i++) {
+        sum[i] += vector[i];
+      }
+    }
+    final length = sqrt(_dot(sum, sum));
+    for (var i = 0; i < sum.length; i++) {
+      sum[i] /= length;
+    }
+    return sum;
+  }
 }
 
 class MeaningMatch {
@@ -176,15 +195,19 @@ class MeaningIndex {
   /// a small model scores everything somewhat alike: a query like "hello" is
   /// about as close to every entry, so none stands out and none is listed. The
   /// median is only trusted from [medianFrom] entries up.
+  ///
+  /// The entry [except], if given, is left out, median included.
   List<MeaningMatch> rank(
     Float32List query, {
     int limit = 10,
     double floor = -1,
     double margin = 0,
     int medianFrom = 10,
+    String? except,
   }) {
     final matches = <MeaningMatch>[];
     for (final MapEntry(key: id, value: entry) in entries.entries) {
+      if (id == except) continue;
       MeaningMatch? best;
       for (var i = 0; i < entry.vectors.length; i++) {
         final score = _dot(query, entry.vectors[i]);

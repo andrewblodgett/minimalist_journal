@@ -161,6 +161,19 @@ void main() {
       );
     });
 
+    test('an entry as a whole points between its passages, and can be left out', () {
+      final index = indexOf({
+        river: [_axis(0), _axis(1)],
+        work: [_axis(1)],
+      });
+      final whole = index.entries[river.id]!.whole;
+      expect(whole, [closeTo(sqrt1_2, 1e-6), closeTo(sqrt1_2, 1e-6), 0, 0]);
+
+      final ranked = index.rank(whole, except: river.id);
+      expect(ranked.map((m) => m.entryId), [work.id], reason: 'not the entry itself');
+      expect(ranked.single.score, closeTo(sqrt1_2, 1e-6));
+    });
+
     test('keepOnly forgets entries that are gone', () {
       final index = indexOf({
         river: [_axis(0)],

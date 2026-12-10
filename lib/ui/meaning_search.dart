@@ -57,6 +57,17 @@ class MeaningSearch extends ChangeNotifier {
   static const floor = 0.78;
   static const margin = 0.03;
 
+  /// How many related entries are listed under an open one, and the floor
+  /// for them (see [relatedTo]). Two journal entries score higher against
+  /// each other than a query does against an entry: on the 30 labelled
+  /// entries the median pair scored 0.79 to 0.82. Over that median the same
+  /// margin works, listing 0 to 3 entries for each, mostly the ones a reader
+  /// would pick (for the interview: the deadline, insomnia and thesis). The
+  /// floor matters only below [MeaningIndex.rank]'s ten entries, where the
+  /// median is not trusted.
+  static const relatedListed = 3;
+  static const relatedFloor = 0.82;
+
   final Journal journal;
   final String modelFolder;
   final Future<Embedding> Function(String folder) startWorker;
@@ -126,6 +137,32 @@ class MeaningSearch extends ChangeNotifier {
     _stopWhenIdle();
     if (generation != _generation) return const [];
     return index.rank(vector, limit: listed, floor: floor, margin: margin);
+  }
+
+  /// The entries closest in meaning to the entry [id] as a whole, closest
+  /// first. Empty while unavailable, or until that entry has been read.
+  List<MeaningMatch> relatedTo(String id) {
+    final index = _index;
+    final own = index?.entries[id];
+    if (index == null || own == null) return const [];
+    return _related[id] ??= index.rank(
+      own.whole,
+      except: id,
+      limit: relatedListed,
+      floor: relatedFloor,
+      margin: margin,
+    );
+  }
+
+  /// [relatedTo]'s answers, kept until the index changes.
+  final _related = <String, List<MeaningMatch>>{};
+
+  /// Every change to the index is announced here, so it also clears the
+  /// related entries worked out from it.
+  @override
+  void notifyListeners() {
+    _related.clear();
+    super.notifyListeners();
   }
 
   // --- following the journal ---

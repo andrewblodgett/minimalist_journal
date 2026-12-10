@@ -32,6 +32,7 @@ import 'form_fields.dart';
 import 'format.dart';
 import 'look.dart';
 import 'map_view.dart';
+import 'related_entries.dart';
 import 'shell.dart';
 import 'sidebar.dart';
 import 'widgets.dart';
@@ -438,6 +439,7 @@ class _EditorPaneState extends State<_EditorPane> {
             readOnly: readOnly,
           ),
         ],
+        if (editor.entry case final entry?) RelatedEntries(app: app, entryId: entry.id),
         // Room to click below the text, and to scroll its end up the window.
         SizedBox(height: math.max(120, viewport * 0.45)),
       ],

@@ -1,6 +1,6 @@
 // Search by meaning in the app, with a stand-in for the model: what gets
 // embedded and when, the sealed cache, failures, the sidebar's "Close in
-// meaning" list, and the setting. (test/core/meaning_test.dart covers the
+// meaning" list, the related entries under an open one, and the setting. (test/core/meaning_test.dart covers the
 // index; test/core/search_model_test.dart the model itself.)
 
 import 'dart:io';
@@ -19,8 +19,9 @@ import 'package:journal/ui/app_state.dart';
 import 'package:journal/ui/journal.dart';
 import 'package:journal/ui/keys.dart';
 import 'package:journal/ui/meaning_search.dart';
+import 'package:journal/ui/related_entries.dart';
 import 'package:journal/ui/shell.dart';
-import 'package:journal/ui/widgets.dart' show Toggle;
+import 'package:journal/ui/widgets.dart' show Clickable, Toggle;
 
 import 'test_app.dart';
 
@@ -169,7 +170,7 @@ void main() {
     });
   });
 
-  group('in the sidebar', () {
+  group('on the pages', () {
     Future<void> searchFor(WidgetTester tester, AppState app, String query) async {
       await press(tester, const Keystroke.ctrl(LogicalKeyboardKey.keyF, shift: true));
       await tester.pump(const Duration(milliseconds: 200)); // the sidebar slides out
@@ -215,6 +216,39 @@ void main() {
       await searchFor(tester, app, 'hello');
       expect(find.text('Nothing matches.'), findsOneWidget);
       expect(find.text('CLOSE IN MEANING'), findsNothing);
+      stopMeaning(app);
+    });
+
+    testWidgets('an open entry lists the others close to it in meaning', (tester) async {
+      final app = await showApp(
+        tester,
+        entries: [work, deadline, river],
+        meaningModel: TopicModel(),
+      );
+      await unlock(tester, app);
+      await settleMeaning(tester, app.meaning!);
+      final rows = find.descendant(
+        of: find.byType(RelatedEntries),
+        matching: find.byType(Clickable),
+      );
+
+      app.openEntry(work);
+      await tester.pump();
+      expect(find.text('CLOSE IN MEANING'), findsOneWidget);
+      expect(rows, findsOneWidget, reason: 'the deadline entry, not work itself nor the river');
+      // The passage shown is the one closest to the open entry.
+      expect(find.text('…The office deadline wore me down.'), findsOneWidget);
+
+      await tester.tap(rows);
+      await tester.pump();
+      expect(app.editor.entry?.id, deadline.id);
+      // Half of it is about soup, so work, at 0.71, is under the floor.
+      expect(find.text('CLOSE IN MEANING'), findsNothing);
+
+      app.openEntry(work);
+      app.journal.changeSettings(app.journal.settings.copyWith(searchByMeaning: false));
+      await tester.pump();
+      expect(find.text('CLOSE IN MEANING'), findsNothing, reason: 'search by meaning is off');
       stopMeaning(app);
     });
 
