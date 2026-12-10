@@ -27,6 +27,13 @@ jobs:
         run: dart format --output=none --set-exit-if-changed -l 100 lib test tool
       - name: Analyze
         run: flutter analyze
+      - name: Cache the search model's download
+        uses: actions/cache@v4
+        with:
+          path: build/search-model-download
+          key: search-model-${{ hashFiles('tool/build_search_model.dart') }}
+      - name: Search model
+        run: dart run tool/build_search_model.dart
       - name: Test
         run: flutter test
 
@@ -43,6 +50,13 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev libwayland-dev
+      - name: Cache the search model's download
+        uses: actions/cache@v4
+        with:
+          path: build/search-model-download
+          key: search-model-${{ hashFiles('tool/build_search_model.dart') }}
+      - name: Search model
+        run: dart run tool/build_search_model.dart
       - run: flutter build linux --release
       - name: Package
         run: |

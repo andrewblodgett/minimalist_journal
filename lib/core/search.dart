@@ -97,3 +97,10 @@ const ellipsis = '…';
   ];
   return ('$prefix${flat.substring(start, end)}$suffix', visible);
 }
+
+/// A preview of [text] that starts at character [from], for an entry found by
+/// meaning: it shows the passage that matched rather than the entry's start.
+String snippetFrom(String text, int from, {int limit = 200}) {
+  final (preview, _) = snippet(text.substring(from), limit: limit);
+  return text.substring(0, from).trim().isEmpty ? preview : '$ellipsis$preview';
+}

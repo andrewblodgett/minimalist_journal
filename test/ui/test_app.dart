@@ -10,6 +10,7 @@ import 'package:journal/core/config.dart';
 import 'package:journal/core/crypto.dart' as crypto;
 import 'package:journal/core/entry.dart';
 import 'package:journal/core/forms.dart';
+import 'package:journal/core/safetensors.dart';
 import 'package:journal/core/vault.dart';
 import 'package:journal/core/words.dart';
 import 'package:journal/platform/window.dart';
@@ -18,6 +19,7 @@ import 'package:journal/ui/app_state.dart';
 import 'package:journal/ui/editor_session.dart';
 import 'package:journal/ui/journal.dart';
 import 'package:journal/ui/keys.dart';
+import 'package:journal/ui/meaning_search.dart';
 import 'package:journal/ui/shell.dart';
 import 'package:journal/ui/writing_aids.dart';
 
@@ -38,7 +40,9 @@ final bundledLexicon = Lexicon.parse(File('assets/words/english.txt').readAsStri
 /// all, as at first launch), shown in a 1200 × 800 window. The journal holds
 /// [entries] (one about a river, unless given) and [form]. With [writingAids]
 /// the editor checks spelling and suggests words, learning from the entries
-/// at once rather than in the background.
+/// at once rather than in the background. With [meaningModel] the app
+/// searches by meaning with that stand-in for the model; the test must call
+/// [stopMeaning] before it ends.
 Future<AppState> showApp(
   WidgetTester tester, {
   bool journalExists = true,
@@ -46,6 +50,7 @@ Future<AppState> showApp(
   TrackerForm form = const TrackerForm(),
   bool writingAids = false,
   String syncRepo = '',
+  Embedding? meaningModel,
 }) async {
   final folder = Directory.systemTemp.createTempSync('journal-ui-');
   addTearDown(() => folder.deleteSync(recursive: true));
@@ -83,6 +88,13 @@ Future<AppState> showApp(
     editor: EditorSession(journal, words: words),
     shell: Shell(),
     window: AppWindow(),
+    meaning: meaningModel == null
+        ? null
+        : MeaningSearch(
+            journal,
+            modelFolder: standInModelFolder('${folder.path}/search-model'),
+            startWorker: (_) async => meaningModel,
+          ),
   );
   tester.view
     ..physicalSize = const Size(1200, 800)
@@ -97,6 +109,28 @@ Future<void> unlock(WidgetTester tester, AppState app) async {
   await tester.runAsync(() => app.journal.unlock(passphrase));
   await tester.pump();
 }
+
+/// A model folder holding only a name, which is all MeaningSearch reads
+/// before it starts the model; the stand-in does the rest.
+String standInModelFolder(String folder) {
+  final file = File('$folder/model.safetensors')..createSync(recursive: true);
+  file.writeAsBytesSync(const Safetensors({}, metadata: {'source': 'stand-in'}).writeCompact());
+  return folder;
+}
+
+/// Wait (for real) until search by meaning has read every entry.
+Future<void> settleMeaning(WidgetTester tester, MeaningSearch meaning) async {
+  await tester.runAsync(() async {
+    for (var waited = 0; !meaning.ready || meaning.indexing; waited++) {
+      if (waited > 400) fail('search by meaning never settled: ${meaning.status}');
+      await Future<void>.delayed(const Duration(milliseconds: 5));
+    }
+  });
+  await tester.pump();
+}
+
+/// Stop search by meaning's timers, which would outlive the test.
+void stopMeaning(AppState app) => app.meaning?.dispose();
 
 /// The token a journal made with a sync repository finds in its environment.
 const syncToken = 'github_pat_for_the_tests';

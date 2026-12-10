@@ -69,6 +69,27 @@ they are) is combined with counts of the words and phrases in your own entries,
 learned in memory while the journal is unlocked and forgotten when it locks. Settings →
 Writing turns either part off.
 
+## Searching by meaning
+
+Searching in the sidebar (Ctrl+Shift+F) lists the entries with your words first,
+then, under "Close in meaning", entries about the same thing in other words: "tired
+of my job" can find the day you wrote "the deadline wore me down". Each of those shows
+the part of the entry that matched.
+
+This uses [gte-small](https://huggingface.co/thenlper/gte-small), a small language
+model (a 12-layer transformer, 33 million weights) that turns a passage into a list
+of 384 numbers so that passages about similar things get similar lists. It runs on
+your computer, in a background thread, and nothing is sent anywhere. After you
+unlock, it reads entries that are new or changed (about a second for a long entry)
+and keeps the numbers in a file sealed with your journal's key, so the next unlock
+only reads what changed. Locking drops them from memory. Settings → Search turns it
+off and says how far it has got.
+
+The model is not in this repository. The release build includes it, and
+`dart run tool/build_search_model.dart` makes it for your own builds: it downloads
+a pinned version, checks its SHA-256, and stores the weights in 8 bits (34 MB
+instead of 130). A build without it works the same, minus this search.
+
 ## Where you wrote
 
 On the phone the stamp comes from GPS. On a computer it comes from the desktop's
@@ -225,16 +246,27 @@ with the journal's own key (the `ANDROID_KEYSTORE` and `ANDROID_KEYSTORE_PASSWOR
 repository secrets), because Android installs an update only over an app signed
 with the same key.
 
-Three tools in `tool/` made files that are committed, and one measures:
+Three tools in `tool/` made files that are committed, one makes the search model
+at build time, and one measures:
 
 | Tool | Does |
 |---|---|
 | `build_fonts.dart` | downloads the bundled fonts from Fontsource |
 | `build_map.dart` | downloads Natural Earth's shapes and simplifies them into `assets/map` |
+| `make_accent_folds.py` | writes the accent table the search tokenizer uses, `lib/core/accent_folds.dart` |
+| `build_search_model.dart` | downloads gte-small and converts it into `build/search-model` |
 | `benchmark.dart` | times unlocking, loading, search and the Numbers report on invented journals |
+
+`tool/search_model` holds what chose the model: `compare.py` scored six small
+models on invented entries with labelled queries (`test/data/search_quality.json`),
+and `reference.py` wrote the outputs the Dart port is tested against. With the
+model built, `flutter test` also checks the Dart tokenizer and transformer against
+them.
 
 ## Credits
 
 The bundled fonts are under the SIL Open Font License (see `assets/fonts/licenses`).
 The map is drawn from [Natural Earth](https://www.naturalearthdata.com), which is in
-the public domain.
+the public domain. The search model, gte-small, is by Zehan Li, Xin Zhang, Yanzhao
+Zhang, Dingkun Long, Pengjun Xie and Meishan Zhang (Alibaba DAMO Academy), under the
+MIT license, which the build puts beside it.

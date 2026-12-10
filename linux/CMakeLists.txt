@@ -126,3 +126,14 @@ if(NOT CMAKE_BUILD_TYPE MATCHES "Debug")
   install(FILES "${AOT_LIBRARY}" DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
     COMPONENT Runtime)
 endif()
+
+# The search model, which `dart run tool/build_search_model.dart` downloads and
+# converts into build/search-model (see the README). It is checked for when
+# installing rather than when configuring, so making it later needs no new
+# configure. Without it the app runs as before, minus search by meaning.
+set(SEARCH_MODEL_DIR "${PROJECT_BUILD_DIR}search-model")
+install(CODE "
+  if(EXISTS \"${SEARCH_MODEL_DIR}/model.safetensors\")
+    file(INSTALL \"${SEARCH_MODEL_DIR}\" DESTINATION \"${INSTALL_BUNDLE_DATA_DIR}\")
+  endif()
+  " COMPONENT Runtime)

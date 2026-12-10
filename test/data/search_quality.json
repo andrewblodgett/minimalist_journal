@@ -1,0 +1,125 @@
+{
+ "about": "Made-up journal entries and queries, each query with the entries it should find. Used to choose the search model (tool/search_model/compare.py) and to check the shipped one still ranks well (test/core/search_model_test.dart).",
+ "entries": {
+  "interview": "Can't sleep. The interview is at nine tomorrow and I keep rehearsing answers in my head. What if they ask about the gap year? My stomach is in knots.",
+  "river": "Walked along the river after dinner. The light on the water was unreal, gold and then pink. Felt calm for the first time in weeks.",
+  "grandpa": "Mom called. We talked for two hours about Grandpa's garden and how the tomatoes came back after the frost. I miss him.",
+  "gym": "Leg day. Squats felt heavy but I hit a new record on deadlifts. Need to stretch more, my hamstrings are tight.",
+  "deadline": "My manager moved the deadline up a week. Everyone on the team is stressed and I stayed until ten fixing the report.",
+  "recipe": "Tried making ramen from scratch. The broth took six hours but it was worth it. Next time less salt.",
+  "birthday": "Turned 21 today! Sarah surprised me with a cake and everyone sang badly. Best birthday in years.",
+  "exam": "Linear algebra midterm went better than expected. The eigenvalue question was the one I practised last night.",
+  "rain": "Rained all day so I stayed in, read half a novel and drank too much tea. Lazy but nice.",
+  "argument": "Had a fight with Jake about money again. He thinks I spend too much on books. We both said things we did not mean.",
+  "hike": "Hiked up to the lake with Maya. Saw a moose near the trail and the wildflowers were everywhere. Sunburned.",
+  "doctor": "Doctor said the blood tests look fine. Relieved. I had been worrying about it all month.",
+  "lonely": "Everyone went home for the weekend and the apartment is so quiet. Ate dinner alone and scrolled my phone for hours.",
+  "promotion": "Got the promotion! Two years of extra work finally paid off. Called Dad first, he was so proud.",
+  "run": "Ran 10k this morning before work, my longest run since the knee injury. Slow but no pain.",
+  "dog": "Took Biscuit to the vet, he has an ear infection. Poor guy kept shaking his head all evening.",
+  "move": "Signed the lease on the new place. Packing boxes everywhere. I will miss this neighborhood.",
+  "thesis": "Met with my advisor about the thesis. She wants another chapter on the proofs. Feeling behind.",
+  "concert": "Saw the band at the Ogden tonight, front row. My ears are still ringing. Worth every penny.",
+  "breakup": "Ended things with Sam today. It was the right call but I cried the whole drive home.",
+  "garden": "Planted basil, peppers and three kinds of tomatoes. Hands covered in dirt, very happy.",
+  "insomnia": "Third night in a row awake at 3am. Tried reading, tried tea. Brain will not shut off.",
+  "friends": "Game night at Priya's. We laughed until midnight over a terrible board game. I love these people.",
+  "budget": "Sat down and made a real budget. Rent and groceries eat almost everything. Need to stop eating out.",
+  "trip": "Landed in Lisbon. The streets are steep and covered in tiles. Ate custard tarts for dinner.",
+  "meditation": "Ten minutes of meditation this morning. Noticed how tense my shoulders always are.",
+  "sister": "My sister had her baby! A girl, seven pounds. I am an aunt. Drove four hours to meet her.",
+  "code": "Spent the whole day chasing a bug in the sync code. It was an off-by-one in the date parsing.",
+  "snow": "First snow of the year. Built a lopsided snowman with the neighbors' kids.",
+  "church": "Went to the evening service with Mom. The choir sang her favorite hymn and she held my hand."
+ },
+ "queries": {
+  "times I felt anxious about work": [
+   "deadline",
+   "interview"
+  ],
+  "a happy day outdoors": [
+   "garden",
+   "hike",
+   "river",
+   "snow"
+  ],
+  "family memories": [
+   "church",
+   "grandpa",
+   "sister"
+  ],
+  "exercise": [
+   "gym",
+   "run"
+  ],
+  "cooking": [
+   "recipe"
+  ],
+  "conflict in my relationship": [
+   "argument",
+   "breakup"
+  ],
+  "health scare": [
+   "doctor"
+  ],
+  "school": [
+   "exam",
+   "thesis"
+  ],
+  "moose": [
+   "hike"
+  ],
+  "quiet day at home": [
+   "rain"
+  ],
+  "when did I feel proud of myself": [
+   "gym",
+   "promotion",
+   "run"
+  ],
+  "lonely": [
+   "lonely"
+  ],
+  "money worries": [
+   "argument",
+   "budget"
+  ],
+  "trouble sleeping": [
+   "insomnia",
+   "interview"
+  ],
+  "pets": [
+   "dog"
+  ],
+  "travel": [
+   "trip"
+  ],
+  "music": [
+   "concert"
+  ],
+  "a new baby in the family": [
+   "sister"
+  ],
+  "programming": [
+   "code"
+  ],
+  "winter": [
+   "snow"
+  ],
+  "faith": [
+   "church"
+  ],
+  "moving house": [
+   "move"
+  ],
+  "friends having fun together": [
+   "birthday",
+   "friends"
+  ],
+  "stress and calm": [
+   "deadline",
+   "meditation",
+   "river"
+  ]
+ }
+}

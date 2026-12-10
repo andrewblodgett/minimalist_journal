@@ -28,6 +28,7 @@ import 'format.dart';
 import 'journal.dart';
 import 'look.dart';
 import 'map_view.dart';
+import 'meaning_search.dart';
 import 'qr_view.dart';
 import 'typography.dart';
 import 'welcome_page.dart' show passphraseProblem;
@@ -54,6 +55,7 @@ class SettingsPage extends StatelessWidget {
                 Text('Settings', style: look.type.heading),
                 _Appearance(app: app),
                 _Writing(journal: app.journal),
+                if (app.meaning case final meaning?) _Search(meaning: meaning),
                 _Trackers(journal: app.journal),
                 _Home(journal: app.journal),
                 _Sync(journal: app.journal),
@@ -201,6 +203,39 @@ class _Writing extends StatelessWidget {
       ),
     ]);
   }
+}
+
+class _Search extends StatelessWidget {
+  const _Search({required this.meaning});
+
+  final MeaningSearch meaning;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: meaning,
+    builder: (context, _) {
+      final journal = meaning.journal;
+      final settings = journal.settings;
+      return _Section('Search', [
+        _Row(
+          'Search by meaning',
+          about:
+              'Beside entries with the words you search for, list entries close to them in '
+              'meaning, so "tired of work" can find a day you wrote "the job is wearing me down".',
+          control: Toggle(
+            value: settings.searchByMeaning,
+            onChanged: meaning.installed
+                ? (on) => journal.changeSettings(settings.copyWith(searchByMeaning: on))
+                : null,
+          ),
+        ),
+        _Note(
+          '${meaning.status} A small language model reads each entry here on this computer; '
+          'what it learns is kept encrypted with the journal.',
+        ),
+      ]);
+    },
+  );
 }
 
 class _Appearance extends StatelessWidget {

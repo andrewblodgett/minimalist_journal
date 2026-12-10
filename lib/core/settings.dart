@@ -38,6 +38,7 @@ class Settings {
     this.frostOpacity = 0.78,
     this.checkSpelling = true,
     this.suggestWords = true,
+    this.searchByMeaning = true,
   });
 
   /// Entries, entry dates and page headings.
@@ -68,6 +69,9 @@ class Settings {
   /// Offer the rest of a word, or a phrase you often write, to take with Tab.
   final bool suggestWords;
 
+  /// Sidebar search also lists entries close in meaning (lib/core/meaning.dart).
+  final bool searchByMeaning;
+
   Theme get colors => themes[theme] ?? themes[defaultTheme]!;
 
   Settings copyWith({
@@ -82,6 +86,7 @@ class Settings {
     double? frostOpacity,
     bool? checkSpelling,
     bool? suggestWords,
+    bool? searchByMeaning,
   }) => Settings(
     textFont: textFont ?? this.textFont,
     interfaceFont: interfaceFont ?? this.interfaceFont,
@@ -94,6 +99,7 @@ class Settings {
     frostOpacity: frostOpacity ?? this.frostOpacity,
     checkSpelling: checkSpelling ?? this.checkSpelling,
     suggestWords: suggestWords ?? this.suggestWords,
+    searchByMeaning: searchByMeaning ?? this.searchByMeaning,
   ).clamped();
 
   Settings clamped() {
@@ -115,6 +121,7 @@ class Settings {
       frostOpacity: round2(clamp('frost_opacity', frostOpacity)),
       checkSpelling: checkSpelling,
       suggestWords: suggestWords,
+      searchByMeaning: searchByMeaning,
     );
   }
 
@@ -130,6 +137,7 @@ class Settings {
     required this.frostOpacity,
     required this.checkSpelling,
     required this.suggestWords,
+    required this.searchByMeaning,
   });
 
   Map<String, Object> toJson() => {
@@ -144,6 +152,7 @@ class Settings {
     'frost_opacity': frostOpacity,
     'check_spelling': checkSpelling,
     'suggest_words': suggestWords,
+    'search_by_meaning': searchByMeaning,
   };
 
   /// Reads both this app's file and the Python app's (whose `detail_font` was a
@@ -170,6 +179,7 @@ class Settings {
       frostOpacity: read('frost_opacity', defaults.frostOpacity),
       checkSpelling: read('check_spelling', defaults.checkSpelling),
       suggestWords: read('suggest_words', defaults.suggestWords),
+      searchByMeaning: read('search_by_meaning', defaults.searchByMeaning),
     ).clamped();
   }
 }

@@ -1,9 +1,14 @@
 /// The entry list beside the editor (Ctrl+B), like VS Code's explorer: a search
 /// over every entry, then the entries by month, newest first.
 ///
+/// A search lists the entries with the words first, by month, then the
+/// entries close to it in meaning (lib/ui/meaning_search.dart), closest first.
+///
 /// While the journal is locked the sidebar asks for the passphrase instead.
 /// Writing never needs it, so the editor works either way.
 library;
+
+import 'dart:async';
 
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -11,10 +16,12 @@ import 'package:flutter/widgets.dart';
 import '../core/crypto.dart' as crypto;
 import '../core/dates.dart';
 import '../core/entry.dart';
+import '../core/meaning.dart' show MeaningMatch;
 import '../core/search.dart';
 import 'app_state.dart';
 import 'format.dart';
 import 'look.dart';
+import 'meaning_search.dart';
 import 'palette.dart' show marked;
 import 'shell.dart';
 import 'typography.dart';
@@ -144,13 +151,13 @@ class _Underlined extends StatelessWidget {
 
 // --- unlocked ---
 
-/// A row of the list: a month's heading, or an entry.
+/// A row of the list: a heading (a month, or "Close in meaning"), or an entry.
 sealed class _Row {
   double get height;
 }
 
-class _MonthRow extends _Row {
-  _MonthRow(this.title);
+class _HeadingRow extends _Row {
+  _HeadingRow(this.title);
 
   final String title;
 
@@ -159,9 +166,12 @@ class _MonthRow extends _Row {
 }
 
 class _EntryRow extends _Row {
-  _EntryRow(this.entry);
+  _EntryRow(this.entry, {this.passageStart});
 
   final Entry entry;
+
+  /// For an entry found by meaning, where the passage that matched starts.
+  final int? passageStart;
 
   @override
   double get height => 58;
@@ -177,12 +187,31 @@ class _EntryList extends StatefulWidget {
 }
 
 class _EntryListState extends State<_EntryList> {
+  /// How long typing must pause before the query is sent to the model, which
+  /// takes a moment and would otherwise be asked at every keystroke.
+  static const meaningDelay = Duration(milliseconds: 250);
+
   final _scroll = ScrollController();
 
   List<Entry>? _source;
   String _query = '';
   PlaceFilter? _filter;
+
+  /// The entries the map filter leaves (all of them without one).
+  List<Entry> _pool = const [];
+
+  /// The entries with the query's words.
   List<Entry> _found = const [];
+
+  /// What the model last answered for [_query]; entries already in [_found]
+  /// or outside [_pool] are skipped when listing them.
+  List<MeaningMatch> _meaningMatches = const [];
+  Timer? _meaningTimer;
+  bool _meaningWasBusy = false;
+
+  /// Every entry listed, in the order shown: [_found], then those close in meaning.
+  List<Entry> _listed = const [];
+  int _closeCount = 0;
   List<_Row> _rows = const [];
 
   /// Each entry's row, and where that row starts, for keyboard movement.
@@ -194,6 +223,7 @@ class _EntryListState extends State<_EntryList> {
   String? _open;
 
   AppState get app => widget.app;
+  MeaningSearch? get meaning => app.meaning;
 
   @override
   void initState() {
@@ -202,6 +232,7 @@ class _EntryListState extends State<_EntryList> {
     app.shell.addListener(_refresh);
     app.journal.addListener(_refresh);
     app.editor.addListener(_onEditor);
+    meaning?.addListener(_onMeaning);
     _open = app.editor.entry?.id;
     _refresh();
   }
@@ -212,6 +243,8 @@ class _EntryListState extends State<_EntryList> {
     app.shell.removeListener(_refresh);
     app.journal.removeListener(_refresh);
     app.editor.removeListener(_onEditor);
+    meaning?.removeListener(_onMeaning);
+    _meaningTimer?.cancel();
     _scroll.dispose();
     super.dispose();
   }
@@ -229,14 +262,44 @@ class _EntryListState extends State<_EntryList> {
     final query = app.shell.sidebarQuery.text.trim();
     final filter = app.shell.placeFilter;
     if (identical(entries, _source) && query == _query && identical(filter, _filter)) return;
+    final queryChanged = query != _query;
     _source = entries;
     _query = query;
     _filter = filter;
-    final listed = filter == null
+    _pool = filter == null
         ? entries
         : entries.where((entry) => filter.ids.contains(entry.id)).toList();
-    _found = query.isEmpty ? listed : search(listed, query);
+    _found = query.isEmpty ? _pool : search(_pool, query);
+    if (queryChanged) _askMeaning();
     _buildRows();
+    if (mounted) setState(() {});
+  }
+
+  /// Ask the model about the query once typing pauses. Its answer is dropped
+  /// if the query has changed by then.
+  void _askMeaning() {
+    _meaningTimer?.cancel();
+    _meaningMatches = const [];
+    final meaning = this.meaning;
+    final query = _query;
+    if (meaning == null || !meaning.enabled || query.isEmpty) return;
+    _meaningTimer = Timer(meaningDelay, () async {
+      final matches = await meaning.search(query);
+      if (!mounted || query != _query) return;
+      setState(() {
+        _meaningMatches = matches;
+        _buildRows();
+      });
+    });
+  }
+
+  /// Ask again once the model has read every entry, since the answer may
+  /// have missed some; meanwhile keep the progress line current.
+  void _onMeaning() {
+    final meaning = this.meaning!;
+    final busy = !meaning.ready || meaning.indexing;
+    if (_meaningWasBusy && !busy) _askMeaning();
+    _meaningWasBusy = busy;
     if (mounted) setState(() {});
   }
 
@@ -247,12 +310,27 @@ class _EntryListState extends State<_EntryList> {
     for (final entry in _found) {
       final heading = monthHeading(entry.created.wall);
       if (heading != month) {
-        rows.add(_MonthRow(heading));
+        rows.add(_HeadingRow(heading));
         month = heading;
       }
       _rowOf[entry.id] = rows.length;
       rows.add(_EntryRow(entry));
     }
+
+    final inPool = {for (final entry in _pool) entry.id: entry};
+    final close = [
+      for (final match in _meaningMatches)
+        if (inPool[match.entryId] case final entry? when !_rowOf.containsKey(entry.id))
+          (entry, match.passageStart),
+    ];
+    if (close.isNotEmpty) rows.add(_HeadingRow('Close in meaning'));
+    for (final (entry, passageStart) in close) {
+      _rowOf[entry.id] = rows.length;
+      rows.add(_EntryRow(entry, passageStart: passageStart));
+    }
+
+    _listed = [..._found, for (final (entry, _) in close) entry];
+    _closeCount = close.length;
     var at = 0.0;
     _offsets = [for (final row in rows) (at += row.height) - row.height];
     _rows = rows;
@@ -271,16 +349,17 @@ class _EntryListState extends State<_EntryList> {
   }
 
   void _moveCursor(int by) {
-    if (_found.isEmpty) return;
-    final at = _found.indexWhere((e) => e.id == (_cursor ?? _open));
-    final next = (at < 0 ? (by > 0 ? 0 : _found.length - 1) : at + by).clamp(0, _found.length - 1);
-    setState(() => _cursor = _found[next].id);
-    _reveal(_found[next].id);
+    if (_listed.isEmpty) return;
+    final at = _listed.indexWhere((e) => e.id == (_cursor ?? _open));
+    final last = _listed.length - 1;
+    final next = (at < 0 ? (by > 0 ? 0 : last) : at + by).clamp(0, last);
+    setState(() => _cursor = _listed[next].id);
+    _reveal(_listed[next].id);
   }
 
   void _openCursor() {
-    final id = _cursor ?? (_found.isEmpty ? null : _found.first.id);
-    final entry = _found.where((e) => e.id == id).firstOrNull;
+    final id = _cursor ?? _listed.firstOrNull?.id;
+    final entry = _listed.where((e) => e.id == id).firstOrNull;
     if (entry != null) app.openEntry(entry);
   }
 
@@ -296,9 +375,9 @@ class _EntryListState extends State<_EntryList> {
       case LogicalKeyboardKey.pageUp:
         _moveCursor(-10);
       case LogicalKeyboardKey.home:
-        _moveCursor(-_found.length);
+        _moveCursor(-_listed.length);
       case LogicalKeyboardKey.end:
-        _moveCursor(_found.length);
+        _moveCursor(_listed.length);
       case LogicalKeyboardKey.enter || LogicalKeyboardKey.numpadEnter || LogicalKeyboardKey.space:
         _openCursor();
       case LogicalKeyboardKey.escape:
@@ -316,7 +395,7 @@ class _EntryListState extends State<_EntryList> {
         app.shell.sidebarListFocus.requestFocus();
         _moveCursor(_cursor == null ? 1 : 0);
       case LogicalKeyboardKey.enter || LogicalKeyboardKey.numpadEnter:
-        if (_found.isNotEmpty) app.openEntry(_found.first);
+        if (_listed.firstOrNull case final first?) app.openEntry(first);
       case LogicalKeyboardKey.escape:
         if (app.shell.sidebarQuery.text.isEmpty) {
           app.focusEditor();
@@ -391,7 +470,16 @@ class _EntryListState extends State<_EntryList> {
   String _summary(List<Entry> all, int unreadable) {
     final String text;
     if (_query.isNotEmpty) {
-      text = _found.isEmpty ? 'Nothing matches.' : '${entriesLabel(_found.length)} match';
+      final close = _closeCount == 0 ? '' : ' · $_closeCount close in meaning';
+      final reading = switch (meaning) {
+        final meaning? when meaning.enabled && meaning.indexing =>
+          ' · still reading ${meaning.done} of ${meaning.toDo}',
+        _ => '',
+      };
+      final words = _found.isEmpty
+          ? 'None with these words'
+          : '${entriesLabel(_found.length)} match';
+      text = _listed.isEmpty ? 'Nothing matches.$reading' : '$words$close$reading';
     } else if (all.isEmpty) {
       text = 'No entries yet.';
     } else {
@@ -410,13 +498,14 @@ class _EntryListState extends State<_EntryList> {
       itemCount: _rows.length,
       itemExtentBuilder: (index, _) => index < _rows.length ? _rows[index].height : null,
       itemBuilder: (context, index) => switch (_rows[index]) {
-        _MonthRow(:final title) => Padding(
+        _HeadingRow(:final title) => Padding(
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
           child: CapsText(title, style: look.type.caps),
         ),
-        _EntryRow(:final entry) => _EntryTile(
+        _EntryRow(:final entry, :final passageStart) => _EntryTile(
           entry: entry,
           query: _query,
+          passageStart: passageStart,
           today: today,
           open: entry.id == _open,
           cursor: listFocused && entry.id == (_cursor ?? _open),
@@ -434,6 +523,7 @@ class _EntryTile extends StatelessWidget {
   const _EntryTile({
     required this.entry,
     required this.query,
+    this.passageStart,
     required this.today,
     required this.open,
     required this.cursor,
@@ -442,6 +532,11 @@ class _EntryTile extends StatelessWidget {
 
   final Entry entry;
   final String query;
+
+  /// Set for an entry found by meaning: its preview starts at the passage
+  /// that matched, and its date is given in full, since no month heading
+  /// stands above it.
+  final int? passageStart;
   final DateTime today;
 
   /// Open in the editor.
@@ -456,7 +551,10 @@ class _EntryTile extends StatelessWidget {
     final look = Look.of(context);
     final colors = look.colors;
     final wall = entry.created.wall;
-    final (preview, spans) = snippet(entry.body, query: query, limit: 90);
+    final (preview, spans) = switch (passageStart) {
+      final start? => (snippetFrom(entry.body, start, limit: 90), const <Span>[]),
+      null => snippet(entry.body, query: query, limit: 90),
+    };
     return MouseRegion(
       cursor: SystemMouseCursors.click,
       child: GestureDetector(
@@ -476,7 +574,10 @@ class _EntryTile extends StatelessWidget {
               Row(
                 children: [
                   // With a large interface font the time gives way first.
-                  Text(dayName(wall, today), style: look.type.label),
+                  Text(
+                    passageStart == null ? dayName(wall, today) : plainDate(wall),
+                    style: look.type.label,
+                  ),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(

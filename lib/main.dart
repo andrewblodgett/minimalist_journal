@@ -17,6 +17,7 @@ import 'ui/capture/capture_app.dart';
 import 'ui/capture/capture_session.dart';
 import 'ui/editor_session.dart';
 import 'ui/journal.dart';
+import 'ui/meaning_search.dart';
 import 'ui/shell.dart';
 import 'ui/writing_aids.dart';
 
@@ -39,6 +40,7 @@ Future<void> _startComputer(String bundledPrompts) async {
     editor: EditorSession(journal, words: words),
     shell: Shell(),
     window: AppWindow(),
+    meaning: MeaningSearch(journal, modelFolder: MeaningSearch.bundledFolder()),
     userFonts: await loadUserFonts(places.userFonts),
   );
   runApp(JournalApp(app: app));

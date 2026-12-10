@@ -10,6 +10,7 @@ import 'commands.dart';
 import 'editor_session.dart';
 import 'journal.dart';
 import 'keys.dart';
+import 'meaning_search.dart';
 import 'report_keeper.dart';
 import 'shell.dart';
 
@@ -19,6 +20,7 @@ class AppState {
     required this.editor,
     required this.shell,
     required this.window,
+    this.meaning,
     this.userFonts = const [],
   }) {
     commands = buildCommands(this);
@@ -29,6 +31,9 @@ class AppState {
   final EditorSession editor;
   final Shell shell;
   final AppWindow window;
+
+  /// Search by meaning, or null where the app runs without it (most tests).
+  final MeaningSearch? meaning;
 
   /// The Numbers page's report, kept between visits.
   final reports = ReportKeeper();
