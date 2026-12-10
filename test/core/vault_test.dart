@@ -64,6 +64,25 @@ void main() {
     });
   });
 
+  test('an entry can be changed for a day after it was started, wherever it was written', () {
+    final started = DateTime.utc(2026, 12, 9, 21, 15);
+    // Started at 2:15 pm in Colorado, which is 21:15 UTC.
+    final entry = Entry.create(body: 'x', at: Moment(started, const Duration(hours: -7)));
+    expect(entry.changeableAt(started.add(const Duration(hours: 23, minutes: 59))), isTrue);
+    expect(entry.changeableAt(started.add(changeableFor)), isFalse);
+    expect(
+      entry.changeableAt(started.add(const Duration(hours: 23)).toLocal()),
+      isTrue,
+      reason: 'the time zone the clock is read in makes no difference',
+    );
+    final edited = entry.edited('changed later');
+    expect(
+      edited.changeableAt(started.add(const Duration(hours: 25))),
+      isFalse,
+      reason: 'the day counts from when it was started, not last changed',
+    );
+  });
+
   test('entries keep their offset, location and trackers through a round trip', () async {
     final root = Directory.systemTemp.createTempSync('vault-test-').path;
     final unlocked = await Vault.create(root, 'pass', kdf: _quickKdf);

@@ -306,6 +306,7 @@ class PlainField extends StatefulWidget {
     this.inputFormatters,
     this.editableKey,
     this.menuItemsAt,
+    this.readOnly = false,
   });
 
   final TextEditingController controller;
@@ -331,6 +332,9 @@ class PlainField extends StatefulWidget {
   /// Choices for the right-click menu, above Cut, Copy and Paste, given where
   /// in the text the click was (as an offset).
   final List<MenuItem> Function(int offset)? menuItemsAt;
+
+  /// Text that can be selected and copied, but not changed.
+  final bool readOnly;
 
   @override
   State<PlainField> createState() => _PlainFieldState();
@@ -399,6 +403,7 @@ class _PlainFieldState extends State<PlainField>
       cursorWidth: 1.5,
       maxLines: widget.obscure ? 1 : widget.maxLines,
       obscureText: widget.obscure,
+      readOnly: widget.readOnly,
       autofocus: widget.autofocus,
       textAlign: widget.textAlign,
       keyboardType:

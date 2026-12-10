@@ -78,7 +78,10 @@ Binding _chord(LogicalKeyboardKey second) =>
 List<Command> buildCommands(AppState app) {
   final journal = app.journal, editor = app.editor, shell = app.shell, window = app.window;
   final aids = editor.aids;
-  bool editing() => editor.focus.hasFocus;
+  bool inEditor() => editor.focus.hasFocus;
+
+  /// In the editor, on an entry that can still be changed.
+  bool editing() => inEditor() && !editor.readOnly;
   bool suggesting() => editing() && aids.hasSuggestion;
   bool finding() => editor.findOpen;
   void lines(TextEditingValue Function(TextEditingValue) change) =>
@@ -285,7 +288,7 @@ List<Command> buildCommands(AppState app) {
       group: CommandGroup.editing,
       keys: [_ctrl(LogicalKeyboardKey.keyL)],
       run: () => lines(selectLine),
-      available: editing,
+      available: inEditor,
     ),
     Command(
       id: 'edit.newLineBelow',

@@ -16,10 +16,14 @@ class TrackerFormView extends StatefulWidget {
     required this.fields,
     required this.values,
     required this.onChanged,
+    this.readOnly = false,
   });
 
   final List<TrackerField> fields;
   final Map<String, Object?> values;
+
+  /// Shown as filled in, but not to be changed.
+  final bool readOnly;
 
   /// A field's new value, or null to clear it.
   final void Function(String fieldId, Object? value) onChanged;
@@ -57,15 +61,26 @@ class _TrackerFormViewState extends State<TrackerFormView> {
         ),
         if (_open) ...[
           const SizedBox(height: 8),
-          for (final field in widget.fields)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 5),
-              child: _FieldRow(
-                field: field,
-                value: widget.values[field.id],
-                onChanged: (value) => widget.onChanged(field.id, field.accept(value)),
+          IgnorePointer(
+            ignoring: widget.readOnly,
+            child: ExcludeFocus(
+              excluding: widget.readOnly,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  for (final field in widget.fields)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 5),
+                      child: _FieldRow(
+                        field: field,
+                        value: widget.values[field.id],
+                        onChanged: (value) => widget.onChanged(field.id, field.accept(value)),
+                      ),
+                    ),
+                ],
               ),
             ),
+          ),
         ],
       ],
     );

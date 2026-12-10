@@ -51,6 +51,10 @@ class Location {
       Location(lat: lat, lon: lon, accuracyM: accuracyM, source: newSource);
 }
 
+/// How long after it is started an entry can be changed. After that it is
+/// the record of its day: it opens read-only, text, trackers and place alike.
+const changeableFor = Duration(hours: 24);
+
 class Entry {
   Entry({
     required this.id,
@@ -86,6 +90,10 @@ class Entry {
   final Moment created;
   final Moment modified;
   final String body;
+
+  /// Whether the entry can still be changed at [now]: for [changeableFor]
+  /// after it was started, wherever it was written.
+  bool changeableAt(DateTime now) => now.toUtc().difference(created.utc) < changeableFor;
 
   /// The daily prompt shown when the entry was started.
   final String? prompt;

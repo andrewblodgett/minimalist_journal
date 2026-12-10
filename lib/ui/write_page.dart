@@ -363,9 +363,14 @@ class _EditorPaneState extends State<_EditorPane> {
     final prompt = editor.prompt;
     final form = journal.form;
     final trackers = editor.trackers;
+    final readOnly = editor.readOnly;
+    // A read-only entry shows only what was filled in.
     final fields = [
       for (final field in form.fields)
-        if (!field.archived || trackers.containsKey(field.id)) field,
+        if (readOnly
+            ? trackers[field.id] != null
+            : !field.archived || trackers.containsKey(field.id))
+          field,
     ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -373,8 +378,18 @@ class _EditorPaneState extends State<_EditorPane> {
         const SizedBox(height: 56),
         Text(fullDate(editor.started.wall), style: look.type.heading),
         const SizedBox(height: 6),
-        _Stamp(editor: editor, onFix: () => setState(() => _fixingLocation = !_fixingLocation)),
-        if (_fixingLocation)
+        _Stamp(
+          editor: editor,
+          onFix: readOnly ? null : () => setState(() => _fixingLocation = !_fixingLocation),
+        ),
+        if (readOnly) ...[
+          const SizedBox(height: 4),
+          Text(
+            'Read only: an entry can be changed for a day after it is started.',
+            style: look.type.caption.copyWith(color: look.colors.faint),
+          ),
+        ],
+        if (_fixingLocation && !readOnly)
           _LocationEditor(
             current: editor.location,
             home: journal.config.home,
@@ -399,6 +414,7 @@ class _EditorPaneState extends State<_EditorPane> {
           hint: editor.entry == null ? 'Begin anywhere.' : null,
           inputFormatters: [editor.aids.formatter],
           menuItemsAt: editor.aids.menuItemsAt,
+          readOnly: readOnly,
         ),
         if (fields.isNotEmpty) ...[
           const SizedBox(height: 48),
@@ -407,6 +423,7 @@ class _EditorPaneState extends State<_EditorPane> {
             fields: fields,
             values: trackers,
             onChanged: editor.setTracker,
+            readOnly: readOnly,
           ),
         ],
         // Room to click below the text, and to scroll its end up the window.
@@ -417,12 +434,13 @@ class _EditorPaneState extends State<_EditorPane> {
 }
 
 /// "9:14 pm · 40.0150, −105.2705 · home": the stamp under the date. Clicking
-/// the place opens a small editor to correct it.
+/// the place opens a small editor to correct it, unless the entry is read-only
+/// ([onFix] null).
 class _Stamp extends StatelessWidget {
   const _Stamp({required this.editor, required this.onFix});
 
   final EditorSession editor;
-  final VoidCallback onFix;
+  final VoidCallback? onFix;
 
   @override
   Widget build(BuildContext context) {
@@ -436,14 +454,19 @@ class _Stamp extends StatelessWidget {
       where = '${coordinatesLabel(location)} · ${sourceLabel(location)}';
     } else if (place != null && place.isNotEmpty) {
       where = place;
-    } else {
+    } else if (onFix != null) {
       where = 'add a place';
+    } else {
+      return Text(clockTime(editor.started.wall), style: caption);
     }
     return Wrap(
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
         Text('${clockTime(editor.started.wall)}  ·  ', style: caption),
-        TextLink(where, onTap: onFix, style: caption),
+        if (onFix == null)
+          Text(where, style: caption)
+        else
+          TextLink(where, onTap: onFix, style: caption),
       ],
     );
   }

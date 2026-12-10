@@ -5,6 +5,10 @@
 /// saved until it has some text. If sync brings in another computer's edit of
 /// the open entry, the editor shows it when nothing typed here is unsaved;
 /// otherwise the next save keeps both versions (see Vault.saveEdit).
+///
+/// An entry opens read-only once it is more than a day old ([changeableFor]).
+/// The clock is asked each time, so an entry left open past its day locks
+/// at the next change, after what was typed is saved.
 library;
 
 import 'dart:async';
@@ -31,6 +35,7 @@ class EditorSession extends ChangeNotifier {
       focus: focus,
       settings: () => journal.settings,
       knowledge: words,
+      canChange: () => !readOnly,
     );
     controller.aids = aids; // so it can draw them
     controller.addListener(_onEdit);
@@ -46,6 +51,9 @@ class EditorSession extends ChangeNotifier {
   /// Null for a new page that has not been saved yet.
   Entry? get entry => _entry;
   Entry? _entry;
+
+  /// True for an entry more than a day old, which can be read but not changed.
+  bool get readOnly => !(_entry?.changeableAt(DateTime.now()) ?? true);
 
   /// The blob SHA of the entry's file as this editor last saw it, so a save can
   /// tell when sync replaced the file in the meantime.
@@ -195,6 +203,7 @@ class EditorSession extends ChangeNotifier {
 
   /// Fill in one field of the tracker form.
   void setTracker(String fieldId, Object? value) {
+    if (readOnly) return;
     final values = {...trackers};
     if (value == null) {
       values.remove(fieldId);
@@ -219,6 +228,7 @@ class EditorSession extends ChangeNotifier {
   /// Correct where this entry was written: a spot set by hand ("manual"), or
   /// the home spot ("home").
   void setLocation(Location spot) {
+    if (readOnly) return;
     final current = _entry;
     if (current == null) {
       _location = spot;

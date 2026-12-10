@@ -140,12 +140,14 @@ class FixOffer {
 
 class WritingAids extends ChangeNotifier {
   /// [settings] gives the current settings, for the two switches (spelling,
-  /// suggestions). With no [knowledge] the editor is plain.
+  /// suggestions). With no [knowledge] the editor is plain, and while
+  /// [canChange] says no (an entry too old to change) the aids stand down.
   WritingAids({
     required this.controller,
     required this.focus,
     required this.settings,
     this.knowledge,
+    this.canChange = _always,
   }) {
     controller.addListener(_onValueChanged);
     focus.addListener(controller.redraw); // the suggestion shows only while focused
@@ -156,10 +158,13 @@ class WritingAids extends ChangeNotifier {
   final FocusNode focus;
   final Settings Function() settings;
   final WordKnowledge? knowledge;
+  final bool Function() canChange;
+
+  static bool _always() => true;
 
   LanguageModel? get _model => knowledge?.model;
-  bool get _checking => _model != null && settings().checkSpelling;
-  bool get _suggesting => _model != null && settings().suggestWords;
+  bool get _checking => _model != null && settings().checkSpelling && canChange();
+  bool get _suggesting => _model != null && settings().suggestWords && canChange();
 
   void _onKnowledgeChanged() {
     _checkedText = null;
@@ -271,7 +276,7 @@ class WritingAids extends ChangeNotifier {
 
   List<WordAt> _misspellings() {
     final model = _model;
-    if (model == null || !settings().checkSpelling) return const [];
+    if (model == null || !_checking) return const [];
     final text = controller.text;
     if (text != _checkedText) {
       _checkedText = text;
