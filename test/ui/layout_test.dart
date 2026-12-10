@@ -138,5 +138,63 @@ void main() {
       expect(narrower.toSet(), hasLength(1), reason: 'all three start at $narrower');
       expect(narrower.first, greaterThan(edges.first), reason: 'a narrower column moves in');
     });
+
+    testWidgets('dragging its edge sets Column width, on any page, within 35 to 120', (
+      tester,
+    ) async {
+      final app = await showApp(tester);
+      await unlock(tester, app);
+      await _settle(tester);
+      final grip = find.byType(ColumnGrip);
+
+      final original = app.journal.settings.columnWidth;
+      for (final page in [JournalPage.write, JournalPage.settings]) {
+        // The test font draws every glyph an em wide, so start from a width
+        // that leaves the column room to grow in the 1200 px window.
+        const before = 40;
+        app.journal.changeSettings(app.journal.settings.copyWith(columnWidth: before));
+        app.showPage(page);
+        await tester.pump();
+        final start = tester.getCenter(grip);
+        final drag = await tester.startGesture(start, kind: PointerDeviceKind.mouse);
+        await drag.moveBy(const Offset(20, 0));
+        await tester.pump();
+        await drag.moveBy(const Offset(60, 0));
+        await tester.pump();
+        expect(app.journal.settings.columnWidth, greaterThan(before), reason: '$page');
+        expect(
+          tester.getCenter(grip).dx,
+          closeTo(start.dx + 80, 6),
+          reason: 'on $page the edge follows the pointer',
+        );
+        expect(find.text('${app.journal.settings.columnWidth} characters'), findsOneWidget);
+
+        await drag.moveBy(const Offset(2000, 0));
+        await tester.pump();
+        expect(app.journal.settings.columnWidth, 120);
+        await drag.moveBy(const Offset(-4000, 0));
+        await tester.pump();
+        expect(app.journal.settings.columnWidth, 35);
+        await drag.up();
+        await tester.pump();
+      }
+      app.journal.changeSettings(app.journal.settings.copyWith(columnWidth: original));
+    });
+
+    testWidgets('its grip stays inside the window when the column fills it', (tester) async {
+      final app = await showApp(tester);
+      await unlock(tester, app);
+      await _settle(tester);
+      app.journal.changeSettings(app.journal.settings.copyWith(columnWidth: 120));
+      await tester.pump();
+      final grip = tester.getRect(find.byType(ColumnGrip));
+      expect(grip.right, lessThanOrEqualTo(1200));
+
+      final drag = await tester.startGesture(grip.center, kind: PointerDeviceKind.mouse);
+      await drag.moveBy(const Offset(-200, 0));
+      await tester.pump();
+      expect(app.journal.settings.columnWidth, lessThan(120));
+      await drag.up();
+    });
   });
 }

@@ -46,6 +46,7 @@ class SettingsPage extends StatelessWidget {
     return ListenableBuilder(
       listenable: Listenable.merge([app.journal, app.window]),
       builder: (context, _) => ColumnPage(
+        journal: app.journal,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -313,7 +314,9 @@ class _Appearance extends StatelessWidget {
       ),
       _Row(
         'Column width',
-        about: 'Characters per line of entry text. Numbers and Settings share the width.',
+        about:
+            'Characters per line of entry text, shared by Numbers and Settings. '
+            "Or drag the column's right edge.",
         control: Stepper(
           value: settings.columnWidth,
           step: 5,

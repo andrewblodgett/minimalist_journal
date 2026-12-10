@@ -33,7 +33,8 @@ it is. Remove the old one with `uv tool uninstall minimalist-journal`.
 
 There are three pages, Write, Numbers and Settings, under one bar that never
 changes, and their content sits in one column, as wide as Settings → Appearance →
-Column width makes it. The list of entries stays out of sight until the pointer
+Column width makes it (35 to 120 characters), or drag the column's right edge on
+any page. The list of entries stays out of sight until the pointer
 reaches the window's left edge, when it slides out over the page; Ctrl+B pins it
 beside the text instead. Text saves itself two seconds after you stop typing.
 An entry can be changed for a day after you start it; after that it is the record

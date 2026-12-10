@@ -21,7 +21,7 @@ const defaultFiguresFont = 'Monaspace Xenon';
 const ranges = <String, (num, num)>{
   'text_size': (14, 32),
   'line_height': (1.3, 1.9),
-  'column_width': (45, 85),
+  'column_width': (35, 120),
   'frost_opacity': (0.5, 0.95),
 };
 

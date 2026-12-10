@@ -100,6 +100,7 @@ class _NumbersPageState extends State<NumbersPage> {
           return const _Message('No entries yet, so nothing to count.');
         }
         return ColumnPage(
+          journal: journal,
           bottom: 96,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,

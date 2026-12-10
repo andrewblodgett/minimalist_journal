@@ -303,7 +303,7 @@ class _EditorPaneState extends State<_EditorPane> {
                     columnWidth,
                     paneLeft: widget.paneLeft,
                   );
-                  return MouseRegion(
+                  final text = MouseRegion(
                     cursor: SystemMouseCursors.text,
                     child: GestureDetector(
                       onTapUp: (tap) => _placeCaretNear(tap.globalPosition),
@@ -327,6 +327,18 @@ class _EditorPaneState extends State<_EditorPane> {
                         ),
                       ),
                     ),
+                  );
+                  return Stack(
+                    children: [
+                      Positioned.fill(child: text),
+                      placedGrip(
+                        context,
+                        app.journal,
+                        place,
+                        paneWidth: constraints.maxWidth,
+                        paneLeft: widget.paneLeft,
+                      ),
+                    ],
                   );
                 },
               ),

@@ -5,12 +5,15 @@
 /// counted in characters of the text font at the text size, plus a margin
 /// either side. It is centred on the window rather than on the page, so it
 /// stays put when the sidebar is pinned beside it, as far as there is room.
+/// Its right edge can be dragged to set the width ([ColumnGrip]).
 library;
 
 import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
 
+import '../core/settings.dart';
+import 'journal.dart';
 import 'look.dart';
 
 /// Space either side of the content.
@@ -33,10 +36,144 @@ double contentWidth(Look look) =>
   return (left: centred.clamp(0.0, paneWidth - width), width: width);
 }
 
-/// A scrolling page with its content in the column.
-class ColumnPage extends StatelessWidget {
-  const ColumnPage({super.key, required this.child, this.top = 40, this.bottom = 80});
+/// Sets Column width so that the column's right edge lands where the pointer
+/// is: [placeColumn] solved for the width. [pointer] is a global position, and
+/// [pane] the box the column is placed in.
+void dragColumnEdge(
+  Journal journal,
+  Look look,
+  RenderBox pane,
+  Offset pointer, {
+  double paneLeft = 0,
+}) {
+  final edge = pane.globalToLocal(pointer).dx;
+  // Centred, the edge moves half as far as the width grows; pushed against
+  // the pane's left side, as far.
+  final width = math.min(2 * edge + paneLeft - pane.size.width, edge);
+  final perCharacter = columnPixels(look.type.body, 1);
+  final (least, most) = ranges['column_width']!;
+  final characters = ((width - 2 * contentMargin) / perCharacter)
+      .round()
+      .clamp(least, most)
+      .toInt();
+  final settings = journal.settings;
+  if (characters != settings.columnWidth) {
+    journal.changeSettings(settings.copyWith(columnWidth: characters));
+  }
+}
 
+/// How wide the grip on the column's edge is to the pointer.
+const gripWidth = 16.0;
+
+/// The column's right edge, to drag. A hairline shows while the pointer is
+/// over it, and the width in characters while dragging.
+class ColumnGrip extends StatefulWidget {
+  const ColumnGrip({super.key, required this.characters, required this.onDrag});
+
+  final int characters;
+
+  /// Where the edge should go, as a global position.
+  final ValueChanged<Offset> onDrag;
+
+  @override
+  State<ColumnGrip> createState() => _ColumnGripState();
+}
+
+class _ColumnGripState extends State<ColumnGrip> {
+  bool _hovered = false;
+  bool _dragging = false;
+
+  /// How far right of the edge the grip was taken, so the edge does not jump
+  /// to the pointer.
+  double _grabbedAt = 0;
+
+  void _drag(Offset pointer) => widget.onDrag(pointer - Offset(_grabbedAt, 0));
+
+  @override
+  Widget build(BuildContext context) {
+    final look = Look.of(context);
+    final shown = _hovered || _dragging;
+    return MouseRegion(
+      cursor: SystemMouseCursors.resizeColumn,
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onHorizontalDragStart: (details) {
+          _grabbedAt = details.localPosition.dx - gripWidth / 2;
+          setState(() => _dragging = true);
+        },
+        onHorizontalDragUpdate: (details) => _drag(details.globalPosition),
+        onHorizontalDragEnd: (_) => setState(() => _dragging = false),
+        onHorizontalDragCancel: () => setState(() => _dragging = false),
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            Positioned(
+              left: gripWidth / 2,
+              top: 0,
+              bottom: 0,
+              width: 1,
+              child: ColoredBox(color: shown ? look.colors.detail : const Color(0x00000000)),
+            ),
+            if (_dragging)
+              Positioned(
+                left: gripWidth / 2 + 8,
+                top: 12,
+                child: Text(
+                  '${widget.characters} characters',
+                  style: look.type.caption,
+                  softWrap: false,
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// The grip, placed on the right edge of a column at [place] in a pane
+/// [paneWidth] wide. When the column fills the pane, the grip stays just
+/// inside it, so it can still be grabbed.
+Widget placedGrip(
+  BuildContext pane,
+  Journal journal,
+  ({double left, double width}) place, {
+  required double paneWidth,
+  double paneLeft = 0,
+}) {
+  final look = Look.of(pane);
+  final edge = place.left + place.width;
+  return Positioned(
+    left: math.min(edge - gripWidth / 2, paneWidth - gripWidth),
+    top: 0,
+    bottom: 0,
+    width: gripWidth,
+    child: ColumnGrip(
+      characters: journal.settings.columnWidth,
+      onDrag: (pointer) => dragColumnEdge(
+        journal,
+        look,
+        pane.findRenderObject()! as RenderBox,
+        pointer,
+        paneLeft: paneLeft,
+      ),
+    ),
+  );
+}
+
+/// A scrolling page with its content in the column, and the grip on its edge.
+class ColumnPage extends StatelessWidget {
+  const ColumnPage({
+    super.key,
+    required this.journal,
+    required this.child,
+    this.top = 40,
+    this.bottom = 80,
+  });
+
+  final Journal journal;
   final Widget child;
   final double top;
   final double bottom;
@@ -47,18 +184,25 @@ class ColumnPage extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, constraints) {
         final place = placeColumn(constraints.maxWidth, columnWidth);
-        return SingleChildScrollView(
-          padding: EdgeInsets.fromLTRB(place.left, top, 0, bottom),
-          child: Align(
-            alignment: Alignment.topLeft,
-            child: SizedBox(
-              width: place.width,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: contentMargin),
-                child: child,
+        return Stack(
+          children: [
+            Positioned.fill(
+              child: SingleChildScrollView(
+                padding: EdgeInsets.fromLTRB(place.left, top, 0, bottom),
+                child: Align(
+                  alignment: Alignment.topLeft,
+                  child: SizedBox(
+                    width: place.width,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: contentMargin),
+                      child: child,
+                    ),
+                  ),
+                ),
               ),
             ),
-          ),
+            placedGrip(context, journal, place, paneWidth: constraints.maxWidth),
+          ],
         );
       },
     );
