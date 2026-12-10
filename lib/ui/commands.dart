@@ -379,10 +379,10 @@ List<Command> buildCommands(AppState app) {
     ),
     Command(
       id: 'view.sidebar',
-      title: 'Show or hide the entry sidebar',
+      title: 'Pin or unpin the entry sidebar',
       group: CommandGroup.view,
       keys: [_ctrl(LogicalKeyboardKey.keyB)],
-      run: app.toggleSidebar,
+      run: app.toggleSidebarPin,
     ),
     Command(
       id: 'view.focusSidebar',

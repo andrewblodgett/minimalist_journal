@@ -171,7 +171,8 @@ void main() {
 
   group('in the sidebar', () {
     Future<void> searchFor(WidgetTester tester, AppState app, String query) async {
-      app.shell.sidebarSearchFocus.requestFocus();
+      await press(tester, const Keystroke.ctrl(LogicalKeyboardKey.keyF, shift: true));
+      await tester.pump(const Duration(milliseconds: 200)); // the sidebar slides out
       app.shell.sidebarQuery.text = query;
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300)); // the pause before asking

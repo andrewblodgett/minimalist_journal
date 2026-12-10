@@ -19,6 +19,7 @@ import '../core/stats.dart';
 import '../core/text.dart';
 import 'app_state.dart';
 import 'charts.dart';
+import 'content_column.dart';
 import 'format.dart';
 import 'look.dart';
 import 'map_view.dart';
@@ -28,7 +29,6 @@ import 'tips.dart';
 import 'typography.dart';
 import 'widgets.dart';
 
-const _pageWidth = 880.0;
 const _noteWidth = 600.0;
 const _topWordsShown = 20;
 const _newWordsShown = 40;
@@ -99,49 +99,44 @@ class _NumbersPageState extends State<NumbersPage> {
         if (report.totals.entries == 0) {
           return const _Message('No entries yet, so nothing to count.');
         }
-        return SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(32, 40, 32, 96),
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: _pageWidth),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+        return ColumnPage(
+          bottom: 96,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.baseline,
+                textBaseline: TextBaseline.alphabetic,
                 children: [
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.baseline,
-                    textBaseline: TextBaseline.alphabetic,
-                    children: [
-                      Text('Numbers', style: look.type.heading),
-                      const SizedBox(width: 16),
-                      if (app.reports.updating) Text('counting again…', style: look.type.caption),
-                    ],
-                  ),
-                  const SizedBox(height: 28),
-                  _Headline(report: report, app: app),
-                  _Section('The last year', [_Year(report: report)]),
-                  _Section('When you write', [_Hours(report: report)]),
-                  _Section('Where you wrote', [_Where(app: app)]),
-                  if (report.trackers.isNotEmpty)
-                    _Section('Trackers', [
-                      for (final summary in report.trackers) _TrackerSummary(summary),
-                    ]),
-                  _Section('Your words', [_TopWords(report: report, onWord: _lookUp)]),
-                  _Section('New this month', [_NewWords(report: report, onWord: _lookUp)]),
-                  _Section('Look up a word', key: _lookupKey, [
-                    SizedBox(
-                      width: 280,
-                      child: BoxedField(
-                        controller: _lookupField,
-                        hint: 'a word, then Enter',
-                        onSubmitted: (typed) => _lookUp(typed, reveal: false),
-                      ),
-                    ),
-                    if (_word != null) _WordOverTime(_word!, _usage, report),
-                  ]),
-                  _Section('Vocabulary', [_Vocabulary(report: report)]),
+                  Text('Numbers', style: look.type.heading),
+                  const SizedBox(width: 16),
+                  if (app.reports.updating) Text('counting again…', style: look.type.caption),
                 ],
               ),
-            ),
+              const SizedBox(height: 28),
+              _Headline(report: report, app: app),
+              _Section('The last year', [_Year(report: report)]),
+              _Section('When you write', [_Hours(report: report)]),
+              _Section('Where you wrote', [_Where(app: app)]),
+              if (report.trackers.isNotEmpty)
+                _Section('Trackers', [
+                  for (final summary in report.trackers) _TrackerSummary(summary),
+                ]),
+              _Section('Your words', [_TopWords(report: report, onWord: _lookUp)]),
+              _Section('New this month', [_NewWords(report: report, onWord: _lookUp)]),
+              _Section('Look up a word', key: _lookupKey, [
+                SizedBox(
+                  width: 280,
+                  child: BoxedField(
+                    controller: _lookupField,
+                    hint: 'a word, then Enter',
+                    onSubmitted: (typed) => _lookUp(typed, reveal: false),
+                  ),
+                ),
+                if (_word != null) _WordOverTime(_word!, _usage, report),
+              ]),
+              _Section('Vocabulary', [_Vocabulary(report: report)]),
+            ],
           ),
         );
       },
@@ -327,85 +322,101 @@ class _Year extends StatelessWidget {
     ];
     int wordsOn(Day day) => report.daily[day] ?? 0;
     final thresholds = intensityThresholds(days.map(wordsOn));
-
-    final monthLabels = <(double, String)>[];
-    var lastLabelled = -3;
-    for (final (index, week) in weeks.indexed) {
-      final first = week.where((day) => day != null && day.day == 1).firstOrNull;
-      if (first != null && index - lastLabelled >= 3) {
-        monthLabels.add((rowLabelWidth + index * cellStep, shortMonth(first)));
-        lastLabelled = index;
-      }
-    }
     final daysWritten = days.where((day) => wordsOn(day) > 0).length;
     final yearWords = days.fold(0, (sum, day) => sum + wordsOn(day));
 
-    return _Wide(
-      SizedBox(
-        width: chartWidth,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            ColumnChart(
-              step: cellStep,
-              values: [
-                for (final (monday, words) in report.weekly)
-                  (words, 'Week of ${monday.day} ${monthName(monday)}: ${wordsLabel(words)}'),
-              ],
-            ),
-            const SizedBox(height: 10),
-            PlacedLabels(labels: monthLabels, width: chartWidth),
-            const SizedBox(height: 4),
-            Row(
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        // The weeks narrow to fit the column, down to days still worth
+        // telling apart; narrower than that, the calendar scrolls sideways.
+        final step = ((constraints.maxWidth - rowLabelWidth) / weeks.length).floorToDouble().clamp(
+          _narrowestDay,
+          cellStep,
+        );
+        final cell = step - markGap;
+        final width = rowLabelWidth + weeks.length * step;
+
+        final monthLabels = <(double, String)>[];
+        var lastLabelled = -3;
+        for (final (index, week) in weeks.indexed) {
+          final first = week.where((day) => day != null && day.day == 1).firstOrNull;
+          if (first != null && index - lastLabelled >= 3) {
+            monthLabels.add((rowLabelWidth + index * step, shortMonth(first)));
+            lastLabelled = index;
+          }
+        }
+
+        return _Wide(
+          SizedBox(
+            width: width,
+            child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                PlacedLabels(
-                  vertical: true,
-                  width: 7 * cellStep,
-                  labels: [
-                    for (final row in [0, 2, 4])
-                      (row * cellStep + cellSize / 2, _weekdays[row].substring(0, 3)),
+                ColumnChart(
+                  step: step,
+                  values: [
+                    for (final (monday, words) in report.weekly)
+                      (words, 'Week of ${monday.day} ${monthName(monday)}: ${wordsLabel(words)}'),
                   ],
                 ),
-                HeatGrid(
-                  cellWidth: cellSize,
-                  cellHeight: cellSize,
-                  columns: [
-                    for (final week in weeks)
-                      [
-                        for (final day in week)
-                          if (day == null)
-                            null
-                          else
-                            (
-                              intensityLevel(wordsOn(day), thresholds),
-                              '${fullDate(day)}: '
-                                  '${wordsOn(day) > 0 ? wordsLabel(wordsOn(day)) : 'nothing written'}',
-                            ),
+                const SizedBox(height: 10),
+                PlacedLabels(labels: monthLabels, width: width),
+                const SizedBox(height: 4),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    PlacedLabels(
+                      vertical: true,
+                      width: 7 * step,
+                      labels: [
+                        for (final row in [0, 2, 4])
+                          (row * step + cell / 2, _weekdays[row].substring(0, 3)),
                       ],
+                    ),
+                    HeatGrid(
+                      cellWidth: cell,
+                      cellHeight: cell,
+                      columns: [
+                        for (final week in weeks)
+                          [
+                            for (final day in week)
+                              if (day == null)
+                                null
+                              else
+                                (
+                                  intensityLevel(wordsOn(day), thresholds),
+                                  '${fullDate(day)}: '
+                                      '${wordsOn(day) > 0 ? wordsLabel(wordsOn(day)) : 'nothing written'}',
+                                ),
+                          ],
+                      ],
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    const SizedBox(width: rowLabelWidth),
+                    Expanded(
+                      child: Text(
+                        '${thousands(daysWritten)} days written, ${wordsLabel(yearWords)}',
+                        style: look.type.caption,
+                      ),
+                    ),
+                    const ShadeKey(),
                   ],
                 ),
               ],
             ),
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                const SizedBox(width: rowLabelWidth),
-                Expanded(
-                  child: Text(
-                    '${thousands(daysWritten)} days written, ${wordsLabel(yearWords)}',
-                    style: look.type.caption,
-                  ),
-                ),
-                const ShadeKey(),
-              ],
-            ),
-          ],
-        ),
-      ),
+          ),
+        );
+      },
     );
   }
 }
+
+/// The narrowest a day may get in the year calendar, gap included.
+const _narrowestDay = 6.0;
 
 // --- weekday by hour ------------------------------------------------------------
 
@@ -419,7 +430,6 @@ class _Hours extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final grid = report.times;
-    final hourStep = ((chartWidth - rowLabelWidth) / 24).floorToDouble();
     final thresholds = intensityThresholds([for (final row in grid) ...row]);
     var (busiestDay, busiestHour) = (0, 0);
     for (var day = 0; day < 7; day++) {
@@ -432,60 +442,66 @@ class _Hours extends StatelessWidget {
     String slot(int day, int hour) =>
         '${_weekdays[day]}s between ${hourName(hour)} and ${hourName((hour + 1) % 24)}';
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        _Wide(
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = math.min(constraints.maxWidth, chartWidth);
+        final hourStep = ((width - rowLabelWidth) / 24).floorToDouble();
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _Wide(
+              Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  PlacedLabels(
-                    vertical: true,
-                    width: 7 * (_rowHeight + markGap),
-                    labels: [
-                      for (var day = 0; day < 7; day++)
-                        (
-                          day * (_rowHeight + markGap) + _rowHeight / 2,
-                          _weekdays[day].substring(0, 3),
-                        ),
-                    ],
-                  ),
-                  HeatGrid(
-                    cellWidth: hourStep - markGap,
-                    cellHeight: _rowHeight,
-                    columns: [
-                      for (var hour = 0; hour < 24; hour++)
-                        [
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      PlacedLabels(
+                        vertical: true,
+                        width: 7 * (_rowHeight + markGap),
+                        labels: [
                           for (var day = 0; day < 7; day++)
                             (
-                              intensityLevel(grid[day][hour], thresholds),
-                              '${slot(day, hour)}: ${entriesLabel(grid[day][hour])}',
+                              day * (_rowHeight + markGap) + _rowHeight / 2,
+                              _weekdays[day].substring(0, 3),
                             ),
                         ],
+                      ),
+                      HeatGrid(
+                        cellWidth: hourStep - markGap,
+                        cellHeight: _rowHeight,
+                        columns: [
+                          for (var hour = 0; hour < 24; hour++)
+                            [
+                              for (var day = 0; day < 7; day++)
+                                (
+                                  intensityLevel(grid[day][hour], thresholds),
+                                  '${slot(day, hour)}: ${entriesLabel(grid[day][hour])}',
+                                ),
+                            ],
+                        ],
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  PlacedLabels(
+                    width: width,
+                    labels: [
+                      for (final hour in [0, 6, 12, 18])
+                        (rowLabelWidth + hour * hourStep, hourName(hour)),
                     ],
                   ),
                 ],
               ),
-              const SizedBox(height: 8),
-              PlacedLabels(
-                width: chartWidth,
-                labels: [
-                  for (final hour in [0, 6, 12, 18])
-                    (rowLabelWidth + hour * hourStep, hourName(hour)),
-                ],
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 16),
-        _Note(
-          'You most often start writing on ${slot(busiestDay, busiestHour)}. '
-          'Times are local to where each entry was written.',
-        ),
-      ],
+            ),
+            const SizedBox(height: 16),
+            _Note(
+              'You most often start writing on ${slot(busiestDay, busiestHour)}. '
+              'Times are local to where each entry was written.',
+            ),
+          ],
+        );
+      },
     );
   }
 }
@@ -942,7 +958,14 @@ class _WordOverTime extends StatelessWidget {
       style: look.type.label,
     );
     if (usage == null || usage.isEmpty) return summary;
-    final step = ((chartWidth - rowLabelWidth) / usage.length).floorToDouble().clamp(3.0, 26.0);
+    return LayoutBuilder(
+      builder: (context, constraints) =>
+          _chart(look, summary, usage, math.min(constraints.maxWidth, chartWidth)),
+    );
+  }
+
+  Widget _chart(Look look, Widget summary, List<(Day, int)> usage, double width) {
+    final step = ((width - rowLabelWidth) / usage.length).floorToDouble().clamp(3.0, 26.0);
     String monthTip((Day, int) month) {
       final (day, count) = month;
       return '${monthName(day)} ${day.year}: '

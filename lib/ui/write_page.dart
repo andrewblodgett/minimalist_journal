@@ -1,13 +1,20 @@
-/// The Write page: the entry sidebar (Ctrl+B) and the editor.
+/// The Write page: the editor, and the entry sidebar.
+///
+/// The sidebar hides until the pointer reaches the window's left edge, then
+/// slides out over the page and hides again when the pointer leaves it (the
+/// keyboard keeps it out while it is in it). Ctrl+B pins it beside the text
+/// instead. While the journal is locked it stays out, since it holds the
+/// passphrase field.
 ///
 /// The editor is a single column of text at your chosen width, centred on the
-/// window as far as the sidebar allows. Above it: the entry's date, its time
+/// window as far as the pinned sidebar allows (lib/ui/content_column.dart). Above it: the entry's date, its time
 /// and location stamp (click the stamp to correct it), and the day's prompt.
 /// Under it: your tracker form. A click anywhere else on the page puts the
 /// caret in the nearest place in the text. While you type, the sidebar and the
 /// footer fade; moving the mouse brings them back.
 library;
 
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
@@ -19,62 +26,216 @@ import '../core/geo.dart';
 import '../core/map_data.dart';
 import '../core/words.dart';
 import 'app_state.dart';
+import 'content_column.dart';
 import 'editor_session.dart';
 import 'form_fields.dart';
 import 'format.dart';
 import 'look.dart';
 import 'map_view.dart';
+import 'shell.dart';
 import 'sidebar.dart';
 import 'widgets.dart';
 import 'writing_aids.dart';
 
 const _fadeDuration = Duration(milliseconds: 400);
 
-/// Space either side of the text column.
-const _margin = 48.0;
-
-class WritePage extends StatelessWidget {
+class WritePage extends StatefulWidget {
   const WritePage({super.key, required this.app});
 
   final AppState app;
 
   @override
+  State<WritePage> createState() => _WritePageState();
+}
+
+/// How long the pointer may be away before the peeking sidebar hides, so
+/// brushing past its edge does not close it.
+const _hideAfter = Duration(milliseconds: 350);
+const _slideDuration = Duration(milliseconds: 180);
+
+/// How near the window's left edge the pointer brings the sidebar out. The
+/// frame's resize grip covers the outermost pixels of a floating window, so
+/// leaving the page through its left edge counts too.
+const _edgeWidth = 8.0;
+
+class _WritePageState extends State<WritePage> with SingleTickerProviderStateMixin {
+  late final _slide = AnimationController(
+    vsync: this,
+    duration: _slideDuration,
+    value: shell.sidebarPeeking ? 1 : 0,
+  );
+  late final _slideIn = Tween(
+    begin: const Offset(-1, 0),
+    end: Offset.zero,
+  ).animate(CurvedAnimation(parent: _slide, curve: Curves.easeOutCubic));
+
+  /// Kept across pinning and unpinning, which moves the editor in the tree.
+  final _editorKey = GlobalKey();
+
+  Timer? _hide;
+  bool _pointerIn = false;
+  bool _focusIn = false;
+  bool _wasLocked = false;
+
+  AppState get app => widget.app;
+  Shell get shell => app.shell;
+
+  @override
+  void initState() {
+    super.initState();
+    _wasLocked = app.journal.isLocked;
+    shell.addListener(_followShell);
+    app.journal.addListener(_followJournal);
+  }
+
+  @override
+  void dispose() {
+    shell.removeListener(_followShell);
+    app.journal.removeListener(_followJournal);
+    _hide?.cancel();
+    _slide.dispose();
+    super.dispose();
+  }
+
+  void _followShell() {
+    if (shell.sidebarPeeking) {
+      _slide.forward();
+    } else {
+      _slide.reverse();
+    }
+  }
+
+  /// The passphrase field sits in the sidebar, so it stays out while locked;
+  /// once unlocked, the list hides unless pinned.
+  void _followJournal() {
+    final locked = app.journal.isLocked;
+    if (_wasLocked && !locked) shell.sidebarPeeking = false;
+    _wasLocked = locked;
+  }
+
+  void _pointerMoved(PointerEvent event, {bool leftPage = false}) {
+    if (event.localPosition.dx <= _edgeWidth) {
+      _hide?.cancel();
+      shell.sidebarPeeking = true;
+    } else if (!leftPage && shell.sidebarPeeking && !_pointerIn) {
+      _hideSoon();
+    }
+  }
+
+  void _pointerOverSidebar(bool over) {
+    _pointerIn = over;
+    if (over) {
+      _hide?.cancel();
+    } else {
+      _hideSoon();
+    }
+  }
+
+  void _focusChanged(bool focused) {
+    _focusIn = focused;
+    if (!focused) _hideSoon();
+  }
+
+  void _hideSoon() {
+    _hide?.cancel();
+    _hide = Timer(_hideAfter, () {
+      if (!_pointerIn && !_focusIn) shell.sidebarPeeking = false;
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
     final editor = app.editor;
     return MouseRegion(
-      onHover: (_) => editor.stopTyping(),
+      onHover: (event) {
+        editor.stopTyping();
+        _pointerMoved(event);
+      },
+      onExit: (event) => _pointerMoved(event, leftPage: true),
       child: ListenableBuilder(
-        listenable: app.shell,
-        builder: (context, _) => Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (app.shell.sidebarOpen) ...[
-              ListenableBuilder(
-                listenable: editor,
-                builder: (context, child) => AnimatedOpacity(
-                  opacity: editor.typing ? 0.2 : 1,
-                  duration: _fadeDuration,
-                  child: child,
-                ),
-                child: SizedBox(
-                  width: sidebarWidth,
-                  child: Sidebar(app: app),
-                ),
-              ),
-              const Hairline(vertical: true),
-            ],
-            Expanded(child: _EditorPane(app: app)),
-          ],
-        ),
+        listenable: Listenable.merge([shell, app.journal]),
+        builder: (context, _) =>
+            shell.sidebarPinned || app.journal.isLocked ? _docked(context) : _overlaid(context),
       ),
     );
   }
+
+  /// The sidebar beside the text, fading while you type.
+  Widget _docked(BuildContext context) => Row(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      ListenableBuilder(
+        listenable: app.editor,
+        builder: (context, child) => AnimatedOpacity(
+          opacity: app.editor.typing ? 0.2 : 1,
+          duration: _fadeDuration,
+          child: child,
+        ),
+        child: SizedBox(
+          width: sidebarWidth,
+          child: Sidebar(app: app),
+        ),
+      ),
+      const Hairline(vertical: true),
+      Expanded(
+        child: _EditorPane(key: _editorKey, app: app, paneLeft: sidebarWidth + Hairline.thickness),
+      ),
+    ],
+  );
+
+  /// The text alone, with the sidebar sliding out over it when peeking.
+  Widget _overlaid(BuildContext context) => Stack(
+    children: [
+      Positioned.fill(
+        child: _EditorPane(key: _editorKey, app: app, paneLeft: 0),
+      ),
+      Positioned(
+        left: 0,
+        top: 0,
+        bottom: 0,
+        width: sidebarWidth + Hairline.thickness,
+        child: AnimatedBuilder(
+          animation: _slide,
+          builder: (context, child) => Offstage(offstage: _slide.isDismissed, child: child),
+          child: SlideTransition(
+            position: _slideIn,
+            child: MouseRegion(
+              onEnter: (_) => _pointerOverSidebar(true),
+              onExit: (_) => _pointerOverSidebar(false),
+              child: Focus(
+                canRequestFocus: false,
+                skipTraversal: true,
+                onFocusChange: _focusChanged,
+                child: ColoredBox(
+                  color: Look.of(context).colors.ground,
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      SizedBox(
+                        width: sidebarWidth,
+                        child: Sidebar(app: app),
+                      ),
+                      const Hairline(vertical: true),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    ],
+  );
 }
 
 class _EditorPane extends StatefulWidget {
-  const _EditorPane({required this.app});
+  const _EditorPane({super.key, required this.app, required this.paneLeft});
 
   final AppState app;
+
+  /// How far the pane starts from the window's left edge, so the text can be
+  /// centred on the window.
+  final double paneLeft;
 
   @override
   State<_EditorPane> createState() => _EditorPaneState();
@@ -128,9 +289,7 @@ class _EditorPaneState extends State<_EditorPane> {
   @override
   Widget build(BuildContext context) {
     final look = Look.of(context);
-    final column = columnPixels(look.type.body, look.settings.columnWidth);
-    // What the sidebar takes of the window, left of this pane.
-    final sidebar = app.shell.sidebarOpen ? sidebarWidth + Hairline.thickness : 0.0;
+    final columnWidth = contentWidth(look);
     return Column(
       children: [
         Expanded(
@@ -139,11 +298,11 @@ class _EditorPaneState extends State<_EditorPane> {
             children: [
               LayoutBuilder(
                 builder: (context, constraints) {
-                  final width = math.min(column + 2 * _margin, constraints.maxWidth);
-                  // Centred on the window rather than on this pane, so the text
-                  // stays put when the sidebar opens, as far as there is room.
-                  final centred = (constraints.maxWidth + sidebar - width) / 2 - sidebar;
-                  final left = centred.clamp(0.0, constraints.maxWidth - width);
+                  final place = placeColumn(
+                    constraints.maxWidth,
+                    columnWidth,
+                    paneLeft: widget.paneLeft,
+                  );
                   return MouseRegion(
                     cursor: SystemMouseCursors.text,
                     child: GestureDetector(
@@ -151,13 +310,13 @@ class _EditorPaneState extends State<_EditorPane> {
                       child: SingleChildScrollView(
                         controller: _scroll,
                         child: Padding(
-                          padding: EdgeInsets.only(left: left),
+                          padding: EdgeInsets.only(left: place.left),
                           child: Align(
                             alignment: Alignment.topLeft,
                             child: SizedBox(
-                              width: width,
+                              width: place.width,
                               child: Padding(
-                                padding: const EdgeInsets.symmetric(horizontal: _margin),
+                                padding: const EdgeInsets.symmetric(horizontal: contentMargin),
                                 child: ListenableBuilder(
                                   listenable: Listenable.merge([editor, app.journal]),
                                   builder: (context, _) => _page(look, constraints.maxHeight),
@@ -256,27 +415,6 @@ class _EditorPaneState extends State<_EditorPane> {
     );
   }
 }
-
-/// Characters per line, in pixels, from the text font's average character
-/// width (measured once per font and size).
-double columnPixels(TextStyle body, int columns) {
-  final key = (body.fontFamily, body.fontSize);
-  final perCharacter = _characterWidths.putIfAbsent(key, () {
-    final painter = TextPainter(
-      text: TextSpan(text: _sample, style: body),
-      textDirection: TextDirection.ltr,
-    )..layout();
-    final width = painter.width / _sample.length;
-    painter.dispose();
-    return width;
-  });
-  return perCharacter * columns;
-}
-
-const _sample =
-    'It was late when we came back along the river, and the lamps were lit in '
-    'every window of the town.';
-final _characterWidths = <(String?, double?), double>{};
 
 /// "9:14 pm · 40.0150, −105.2705 · home": the stamp under the date. Clicking
 /// the place opens a small editor to correct it.

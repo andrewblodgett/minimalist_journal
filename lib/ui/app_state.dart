@@ -135,9 +135,10 @@ class AppState {
     }
   }
 
-  void toggleSidebar() {
-    shell.toggleSidebar();
-    if (!shell.sidebarOpen) focusEditor();
+  /// Pin the sidebar beside the text, or unpin it so it hides.
+  void toggleSidebarPin() {
+    shell.togglePin();
+    if (!shell.sidebarPinned) focusEditor();
   }
 
   void focusSidebar() {

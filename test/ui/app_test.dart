@@ -99,9 +99,11 @@ void main() {
 
     await press(tester, const Keystroke.ctrl(LogicalKeyboardKey.digit1));
     expect(app.shell.page, JournalPage.write);
-    expect(app.shell.sidebarOpen, isTrue);
+    expect(app.shell.sidebarPinned, isFalse);
     await press(tester, const Keystroke.ctrl(LogicalKeyboardKey.keyB));
-    expect(app.shell.sidebarOpen, isFalse);
+    expect(app.shell.sidebarPinned, isTrue);
+    await press(tester, const Keystroke.ctrl(LogicalKeyboardKey.keyB));
+    expect(app.shell.sidebarPinned, isFalse);
 
     final size = app.journal.settings.textSize;
     await press(tester, const Keystroke.ctrl(LogicalKeyboardKey.equal));

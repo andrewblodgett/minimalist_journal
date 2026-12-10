@@ -24,6 +24,7 @@ import '../core/themes.dart';
 import '../platform/location.dart';
 import '../platform/reminder.dart';
 import 'app_state.dart';
+import 'content_column.dart';
 import 'format.dart';
 import 'journal.dart';
 import 'look.dart';
@@ -44,30 +45,24 @@ class SettingsPage extends StatelessWidget {
     final look = Look.of(context);
     return ListenableBuilder(
       listenable: Listenable.merge([app.journal, app.window]),
-      builder: (context, _) => SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(32, 40, 32, 80),
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 680),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text('Settings', style: look.type.heading),
-                _Appearance(app: app),
-                _Writing(journal: app.journal),
-                if (app.meaning case final meaning?) _Search(meaning: meaning),
-                _Trackers(journal: app.journal),
-                _Home(journal: app.journal),
-                _Sync(journal: app.journal),
-                _Phone(journal: app.journal),
-                _Passphrase(app: app),
-                _Reminder(journal: app.journal),
-                _OldEntries(journal: app.journal),
-                _Export(journal: app.journal),
-                _About(app: app),
-              ],
-            ),
-          ),
+      builder: (context, _) => ColumnPage(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text('Settings', style: look.type.heading),
+            _Appearance(app: app),
+            _Writing(journal: app.journal),
+            if (app.meaning case final meaning?) _Search(meaning: meaning),
+            _Trackers(journal: app.journal),
+            _Home(journal: app.journal),
+            _Sync(journal: app.journal),
+            _Phone(journal: app.journal),
+            _Passphrase(app: app),
+            _Reminder(journal: app.journal),
+            _OldEntries(journal: app.journal),
+            _Export(journal: app.journal),
+            _About(app: app),
+          ],
         ),
       ),
     );
@@ -317,8 +312,8 @@ class _Appearance extends StatelessWidget {
         ),
       ),
       _Row(
-        'Line length',
-        about: 'Characters per line of entry text.',
+        'Column width',
+        about: 'Characters per line of entry text. Numbers and Settings share the width.',
         control: Stepper(
           value: settings.columnWidth,
           step: 5,

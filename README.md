@@ -32,7 +32,10 @@ it is. Remove the old one with `uv tool uninstall minimalist-journal`.
 ## Writing
 
 There are three pages, Write, Numbers and Settings, under one bar that never
-changes. Text saves itself two seconds after you stop typing. Each entry is stamped
+changes, and their content sits in one column, as wide as Settings → Appearance →
+Column width makes it. The list of entries stays out of sight until the pointer
+reaches the window's left edge, when it slides out over the page; Ctrl+B pins it
+beside the text instead. Text saves itself two seconds after you stop typing. Each entry is stamped
 with the time and with where you wrote it; the stamp sits under the date, and
 clicking it lets you correct it.
 
@@ -43,7 +46,7 @@ The keys are the ones VS Code uses. The ones you will reach for most:
 | Ctrl+N, Ctrl+S, Ctrl+W | new entry, save now, close the entry |
 | Ctrl+P | go to an entry, by date or by its words |
 | Ctrl+Shift+P | every command, with its keys |
-| Ctrl+B | show or hide the entry sidebar |
+| Ctrl+B | pin the entry sidebar beside the text, or unpin it |
 | Ctrl+F, Ctrl+Shift+F | find in this entry, search all entries |
 | Ctrl+G | go to a date |
 | Ctrl+PageUp, Ctrl+PageDown | newer and older entry |

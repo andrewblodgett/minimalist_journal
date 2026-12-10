@@ -1,4 +1,4 @@
-/// What the window is showing: which page, whether the entry sidebar is open,
+/// What the window is showing: which page, whether the entry sidebar is out,
 /// and which overlay (palette, quick open, theme picker…) is up.
 library;
 
@@ -32,8 +32,17 @@ class Shell extends ChangeNotifier {
   Sheet? get sheet => _sheet;
   Sheet? _sheet;
 
-  bool get sidebarOpen => _sidebarOpen;
-  bool _sidebarOpen = true;
+  /// Pinned (Ctrl+B), the sidebar stays beside the text. Otherwise it is
+  /// hidden, and slides out over the page while it is peeking: while the
+  /// pointer is at the window's left edge or over the sidebar, or the
+  /// keyboard is in it.
+  bool get sidebarPinned => _sidebarPinned;
+  bool _sidebarPinned = false;
+
+  bool get sidebarPeeking => _sidebarPeeking;
+  bool _sidebarPeeking = false;
+
+  bool get sidebarShown => _sidebarPinned || _sidebarPeeking;
 
   /// The sidebar's search, which searches every entry.
   final sidebarQuery = TextEditingController();
@@ -58,6 +67,7 @@ class Shell extends ChangeNotifier {
     if (page == _page) return;
     _page = page;
     _sheet = null;
+    _sidebarPeeking = false; // only the Write page has the sidebar
     notifyListeners();
   }
 
@@ -72,17 +82,24 @@ class Shell extends ChangeNotifier {
     notifyListeners();
   }
 
-  void toggleSidebar() {
-    _sidebarOpen = !_sidebarOpen;
+  void togglePin() {
+    _sidebarPinned = !_sidebarPinned;
+    _sidebarPeeking = false;
     notifyListeners();
   }
 
-  /// Show the Write page with the sidebar open.
+  /// Show the Write page with the sidebar out.
   void openSidebar() {
-    if (_page == JournalPage.write && _sidebarOpen) return;
+    if (_page == JournalPage.write && sidebarShown) return;
     _page = JournalPage.write;
-    _sidebarOpen = true;
+    if (!_sidebarPinned) _sidebarPeeking = true;
     _sheet = null;
+    notifyListeners();
+  }
+
+  set sidebarPeeking(bool peeking) {
+    if (peeking == _sidebarPeeking) return;
+    _sidebarPeeking = peeking;
     notifyListeners();
   }
 
