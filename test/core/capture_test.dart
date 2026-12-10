@@ -108,6 +108,80 @@ void main() {
     }
   });
 
+  group('pairing code', () {
+    late PairingCode code;
+    setUp(() => code = PairingCode.forPairing(phone.pairing()));
+
+    String withField(String name, String value) =>
+        Uri.parse(code.encode())
+            .replace(queryParameters: {...Uri.parse(code.encode()).queryParameters, name: value})
+            .toString();
+
+    test('round-trips, pins the key by its digest, and is short enough to scan', () {
+      final text = code.encode();
+      expect(text, startsWith('minimalist-journal:pair?v=1&'));
+      expect(text.length, lessThan(400));
+      final read = PairingCode.parse(text);
+      expect(read.repo, github.repo);
+      expect(read.branch, 'main');
+      expect(read.token, github.token);
+      expect(read.keyDigest, publicKeyDigest(desktop.publicKey));
+      expect(read.formsKey, formsKeyFromSeed(desktop.seed));
+    });
+
+    test('a scanned code fetches the key it pins and becomes a full pairing', () async {
+      final pairing = await pairingFromCode(PairingCode.parse(code.encode()), remote());
+      expect(pairing.publicKey, desktop.publicKey);
+      expect(pairing.formsKey, formsKeyFromSeed(desktop.seed));
+
+      final store = CaptureStore('$folder/scanned')..keep(pairing);
+      final entry = Entry.create(body: 'paired by camera');
+      store
+        ..saveDraft(entry)
+        ..finish(entry.id);
+      await sendOutbox(store, remote());
+      await syncVault(desktop.root, remote());
+      expect(desktop.load(entry.id).body, 'paired by camera');
+    });
+
+    test('a code from another journal is refused, so nothing is sealed to the wrong key', () async {
+      final other = await Vault.create('$folder/other', _passphrase, kdf: _quickKdf());
+      final stranger = PairingCode.forPairing(
+        Pairing.forJournal(other, repo: github.repo, branch: 'main', token: github.token),
+      );
+      await expectLater(
+        pairingFromCode(stranger, remote()),
+        throwsA(isA<PairingError>().having((e) => e.message, 'message', contains('different'))),
+      );
+    });
+
+    test('a repository with no journal in it yet is refused with the reason', () async {
+      final empty = await FakeGitHub.start();
+      addTearDown(empty.close);
+      final made = empty.remote();
+      addTearDown(made.close);
+      await expectLater(
+        pairingFromCode(code, made),
+        throwsA(isA<PairingError>().having((e) => e.message, 'message', contains('no journal'))),
+      );
+    });
+
+    final bad = <String, String Function()>{
+      'some other QR code': () => 'https://example.com/menu',
+      'a code from another version': () => withField('v', '2'),
+      'a repository name that is not one': () => withField('repo', 'not a repo'),
+      'no token': () => withField('token', ''),
+      'a digest that is not base64': () => withField('key', '%%%'),
+      'a digest of the wrong size': () => withField('key', 'AAAA'),
+      'a forms key of the wrong size': () => withField('forms', 'AAAA'),
+    };
+    for (final MapEntry(key: name, value: text) in bad.entries) {
+      test('refuses $name', () {
+        expect(() => PairingCode.parse(text()), throwsA(isA<PairingError>()));
+      });
+    }
+  });
+
   group('writing and sending', () {
     test("the phone's entries reach the computer", () async {
       final entry = Entry.create(body: 'written on the phone');

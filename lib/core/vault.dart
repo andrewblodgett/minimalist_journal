@@ -108,6 +108,12 @@ class VaultHeader {
 /// paired phone shows so you can check it matches the computer).
 String keyFingerprint(List<int> publicKey) => sha256.convert(publicKey).toString().substring(0, 16);
 
+const publicKeyDigestSize = 32;
+
+/// The whole SHA-256 of a journal's key, for pinning the key where it is too
+/// long to carry (a phone's pairing code).
+List<int> publicKeyDigest(List<int> publicKey) => sha256.convert(publicKey).bytes;
+
 /// Binding the id means a sealed entry cannot be passed off as a different entry.
 List<int> _associatedData(String entryId) =>
     utf8.encode('minimalist-journal/entry/v$formatVersion/$entryId');

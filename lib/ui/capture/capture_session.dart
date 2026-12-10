@@ -46,8 +46,8 @@ class CaptureSession extends ChangeNotifier {
   final PhoneServices phone;
   final String bundledPrompts;
 
-  /// How to reach the paired repository (tests point it at a fake GitHub).
-  final GitHubRemote Function(Pairing) remoteFor;
+  /// How to reach the journal's repository (tests point it at a fake GitHub).
+  final GitHubRemote Function(RepoAccess) remoteFor;
 
   /// Tells the time for "an hour away" (tests move it on).
   final DateTime Function() clock;
@@ -62,9 +62,13 @@ class CaptureSession extends ChangeNotifier {
   bool get paired => _paired;
   bool _paired = false;
 
-  /// Why the last pairing file was refused.
+  /// Why the last pairing code or file was refused.
   String? get pairingProblem => _pairingProblem;
   String? _pairingProblem;
+
+  /// True while a scanned code is checked against the journal on GitHub.
+  bool get checkingPairing => _checkingPairing;
+  bool _checkingPairing = false;
 
   List<String> _prompts = const [];
 
@@ -140,19 +144,71 @@ class CaptureSession extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Scan the code the computer shows, fetch the journal's key it pins, and
+  /// pair.
+  Future<void> scanPairingCode() async {
+    if (_checkingPairing) return;
+    final String? text;
+    try {
+      text = await phone.scanPairingCode();
+    } on PairingError catch (error) {
+      _refusePairing(error.message);
+      return;
+    }
+    if (text == null) return;
+    _checkingPairing = true;
+    _pairingProblem = null;
+    notifyListeners();
+    final Pairing pairing;
+    try {
+      final code = PairingCode.parse(text);
+      final remote = remoteFor(code);
+      try {
+        pairing = await pairingFromCode(code, remote);
+      } finally {
+        remote.close();
+      }
+    } on PairingError catch (error) {
+      _refusePairing(error.message);
+      return;
+    } on Offline {
+      _refusePairing('The phone is offline. Pairing needs GitHub once; connect and scan again.');
+      return;
+    } on SyncError catch (error) {
+      _refusePairing(error.message);
+      return;
+    } finally {
+      _checkingPairing = false;
+    }
+    if (_closed) return;
+    store.keep(pairing);
+    _nowPaired('Paired with journal ${pairing.fingerprint}.');
+  }
+
+  /// Pair from a pairing file, for a phone that cannot scan.
   Future<void> choosePairingFile() async {
+    final Pairing pairing;
     try {
       final data = await phone.pickPairingFile();
       if (data == null) return;
-      final pairing = store.pair(data);
-      _notice =
-          'Paired with journal ${pairing.fingerprint}. Delete the pairing file from this phone '
-          'now: it holds your sync token.';
+      pairing = store.pair(data);
     } on PairingError catch (error) {
-      _pairingProblem = error.message;
-      notifyListeners();
+      _refusePairing(error.message);
       return;
     }
+    _nowPaired(
+      'Paired with journal ${pairing.fingerprint}. Delete the pairing file from this phone '
+      'now: it holds your sync token.',
+    );
+  }
+
+  void _refusePairing(String problem) {
+    _pairingProblem = problem;
+    if (!_closed) notifyListeners();
+  }
+
+  void _nowPaired(String notice) {
+    _notice = notice;
     _pairingProblem = null;
     _paired = true;
     _loadAppearance();

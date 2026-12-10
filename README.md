@@ -129,9 +129,15 @@ never the key that decrypts, so a lost phone gives away nothing you have written
 revoke its token on GitHub and it can no longer even add entries.
 
 Install `journal.apk` from the [latest release](https://github.com/andrewblodgett/minimalist_journal/releases/tag/latest).
-Then, with sync working on your computer, choose Settings → Phone → "Write a
-pairing file", copy the file to the phone, and choose it in the app. Delete it from
-both afterwards: it holds the token.
+Then, with sync working on your computer, choose Settings → Phone → "Show the
+pairing code" and tap "Scan the pairing code" in the app. The scanner is built into
+the app (ZXing), so it needs no Google Play services. Hide the code once the phone
+says it is paired: it holds the token. The code pins the journal's key by its
+SHA-256, and the phone fetches the key from your sync repository and keeps it only
+if the digest matches, so it needs to be online once to pair.
+
+Without a camera, choose "Write a pairing file" instead, copy the file to the phone,
+and tap "Use a pairing file". Delete the file from both afterwards.
 
 You write, the page is sealed at every pause, and Done files the entry and gives
 you a fresh page. Finished entries wait on the phone until it is online, go to

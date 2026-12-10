@@ -161,6 +161,7 @@ class PairPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final look = Look.of(context);
     final problem = session.pairingProblem;
+    final checking = session.checkingPairing;
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(24, 48, 24, 24),
       child: Column(
@@ -170,19 +171,31 @@ class PairPage extends StatelessWidget {
           const SizedBox(height: 12),
           Text(
             'Pair this phone with your journal. On your computer, open Settings and '
-            'choose “Write a pairing file” under Phone. Copy that file to this phone, '
-            'then choose it here.',
+            'choose “Show the pairing code” under Phone, then scan it here.',
             style: look.type.lead,
           ),
           const SizedBox(height: 28),
-          Button('Choose the pairing file', primary: true, onTap: session.choosePairingFile),
-          if (problem != null) ...[
-            const SizedBox(height: 14),
+          Button(
+            'Scan the pairing code',
+            primary: true,
+            onTap: checking ? null : session.scanPairingCode,
+          ),
+          const SizedBox(height: 14),
+          if (checking)
+            Text('Checking the journal on GitHub…', style: look.type.caption)
+          else if (problem != null)
             Text(problem, style: look.type.caption.copyWith(color: look.colors.ink)),
-          ],
           const SizedBox(height: 36),
           const Hairline(),
           const SizedBox(height: 14),
+          Text(
+            'No camera? Choose “Write a pairing file” on the computer instead, copy the file '
+            'to this phone, and choose it here.',
+            style: look.type.caption,
+          ),
+          const SizedBox(height: 10),
+          Button('Use a pairing file', onTap: checking ? null : session.choosePairingFile),
+          const SizedBox(height: 28),
           Text(
             'This phone will only ever add entries. Each one is encrypted before it is '
             'saved, so reading them stays on your computer.',

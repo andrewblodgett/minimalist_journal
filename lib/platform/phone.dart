@@ -1,6 +1,6 @@
-/// What the phone app needs from Android: its private folder, the system file
-/// picker for the pairing file, and where the phone is. MainActivity.kt answers
-/// all of it on one method channel.
+/// What the phone app needs from Android: its private folder, the camera for the
+/// pairing code (or the system file picker for a pairing file), and where the
+/// phone is. MainActivity.kt answers all of it on one method channel.
 library;
 
 import 'package:flutter/services.dart';
@@ -16,6 +16,11 @@ const freshFixLimit = Duration(seconds: 45);
 
 /// The phone's services as the capture app sees them; tests supply their own.
 abstract interface class PhoneServices {
+  /// Opens the camera to read the pairing code. The code's text, or null when
+  /// the scan was cancelled. Throws [PairingError] when the camera cannot be
+  /// used.
+  Future<String?> scanPairingCode();
+
   /// Opens the system file picker. The chosen file's bytes, or null when
   /// nothing was chosen. Throws [PairingError] when the file cannot be read.
   Future<List<int>?> pickPairingFile();
@@ -33,6 +38,20 @@ class AndroidPhone implements PhoneServices {
   /// The app's private storage, which no other app can read.
   static Future<String> storageFolder() async =>
       (await _channel.invokeMethod<String>('storageFolder'))!;
+
+  @override
+  Future<String?> scanPairingCode() async {
+    try {
+      return await _channel.invokeMethod<String>('scanPairingCode');
+    } on PlatformException catch (error) {
+      throw PairingError(
+        error.code == 'camera-not-allowed'
+            ? 'The journal may not use the camera. Allow it in Android’s settings for the app, '
+                  'or use a pairing file.'
+            : 'The camera could not be opened.',
+      );
+    }
+  }
 
   @override
   Future<List<int>?> pickPairingFile() async {

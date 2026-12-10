@@ -28,6 +28,7 @@ import 'format.dart';
 import 'journal.dart';
 import 'look.dart';
 import 'map_view.dart';
+import 'qr_view.dart';
 import 'typography.dart';
 import 'welcome_page.dart' show passphraseProblem;
 import 'widgets.dart';
@@ -847,19 +848,41 @@ class _Phone extends StatefulWidget {
 class _PhoneState extends State<_Phone> {
   String? _note;
 
-  Future<void> _writePairing() async {
+  /// The pairing code on screen, until it is hidden or the page is left. It
+  /// holds the sync token, so it is never shown without a click.
+  PairingCode? _code;
+
+  /// The pairing for a phone, or null (with a note saying why) when this
+  /// computer holds no sync token.
+  Future<Pairing?> _pairing() async {
     final journal = widget.journal;
     final token = await journal.syncToken();
     if (token == null) {
       setState(() => _note = 'No sync token is stored on this computer.');
-      return;
+      return null;
     }
-    final pairing = Pairing.forJournal(
+    return Pairing.forJournal(
       journal.unlocked!,
       repo: journal.config.syncRepo,
       branch: journal.config.syncBranch,
       token: token,
     );
+  }
+
+  Future<void> _showCode() async {
+    final pairing = await _pairing();
+    if (pairing == null || !mounted) return;
+    setState(() {
+      _code = PairingCode.forPairing(pairing);
+      _note = null;
+    });
+  }
+
+  void _hideCode() => setState(() => _code = null);
+
+  Future<void> _writePairing() async {
+    final pairing = await _pairing();
+    if (pairing == null || !mounted) return;
     final path = '${Platform.environment['HOME']}/journal-pairing.json';
     writeAtomic(path, pairing.toJson(), private: true);
     setState(
@@ -873,6 +896,7 @@ class _PhoneState extends State<_Phone> {
   Widget build(BuildContext context) {
     final journal = widget.journal;
     final ready = journal.syncConfigured && !journal.isLocked;
+    final code = ready ? _code : null;
     return _Section('Phone', [
       _Note(
         ready
@@ -880,7 +904,23 @@ class _PhoneState extends State<_Phone> {
                   'them. Pairing gives it the sync token and your tracker questions.'
             : 'Pairing a phone needs sync set up and the journal unlocked.',
       ),
-      _Buttons([Button('Write a pairing file', onTap: ready ? _writePairing : null)]),
+      if (code == null)
+        _Buttons([
+          Button('Show the pairing code', primary: true, onTap: ready ? _showCode : null),
+          Button('Write a pairing file', onTap: ready ? _writePairing : null),
+        ])
+      else ...[
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          child: Align(alignment: Alignment.centerLeft, child: QrView(code.encode())),
+        ),
+        _Note(
+          'Scan this with the journal app on your phone. It holds your sync token, so hide '
+          'it once the phone is paired. The phone should then show journal '
+          '${journal.unlocked!.fingerprint}.',
+        ),
+        _Buttons([Button('Hide the code', primary: true, onTap: _hideCode)]),
+      ],
       if (_note != null) _Note(_note!, strong: true),
     ]);
   }

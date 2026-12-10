@@ -54,3 +54,9 @@ kotlin {
 flutter {
     source = "../.."
 }
+
+dependencies {
+    // The QR scanner for pairing. It decodes on the phone with ZXing, without
+    // Google Play services, so it works on phones that have none.
+    implementation("com.journeyapps:zxing-android-embedded:4.3.0")
+}

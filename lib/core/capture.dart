@@ -8,7 +8,7 @@
 ///
 /// Files, in the app's private storage (which only this app can read):
 ///
-///     pairing.json    repository, branch, token, the pinned public key, the forms key
+///     pairing.json    repository, branch, token, the journal's public key, the forms key
 ///     draft/          the entry being written, re-sealed at every autosave
 ///     outbox/         finished entries waiting to be sent
 ///     settings.json   appearance settings, copied from the journal
@@ -17,11 +17,15 @@
 ///
 /// The phone downloads only those last three files; it never downloads an entry.
 ///
-/// Pairing: Settings on the computer writes a pairing file, which you copy to the
-/// phone. The public key in it is pinned: the phone never takes a key from
-/// GitHub. Before each send it checks that the repository still holds the
-/// journal with that key, and refuses to send otherwise, rather than add entries
-/// a different journal cannot read.
+/// Pairing: Settings on the computer shows a QR code, which the phone scans. The
+/// public key is too long for a code a camera reads easily, so the code carries
+/// its SHA-256 instead, and the phone fetches the key from the repository and
+/// keeps it only if the digest matches (see [PairingCode]). Either way the key
+/// is pinned by the computer, never taken on GitHub's word. A pairing file, which
+/// holds the key itself, does the same job for a phone without a camera. Before
+/// each send the phone checks that the repository still holds the journal with
+/// that key, and refuses to send otherwise, rather than add entries a different
+/// journal cannot read.
 ///
 /// Like the vault, every file operation here is synchronous on the main isolate,
 /// so a send can never read a draft in the instant it is being finished.
@@ -45,6 +49,11 @@ const pairingKind = 'minimalist-journal pairing';
 /// Version 2 added the forms key.
 const pairingVersion = 2;
 
+/// What a pairing code starts with, so the phone can tell one from any other QR
+/// code. Its own version, separate from the file's.
+const pairingCodeScheme = 'minimalist-journal';
+const pairingCodeVersion = '1';
+
 const downloadedFiles = [settingsFile, promptsFile, formsFile];
 final _repoPattern = RegExp(r'^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$');
 
@@ -55,7 +64,14 @@ class PairingError implements Exception {
   String toString() => message;
 }
 
-class Pairing {
+/// What it takes to reach the journal's repository.
+abstract interface class RepoAccess {
+  String get repo;
+  String get branch;
+  String get token;
+}
+
+class Pairing implements RepoAccess {
   const Pairing({
     required this.repo,
     required this.branch,
@@ -78,8 +94,11 @@ class Pairing {
     formsKey: formsKeyFromSeed(journal.seed),
   );
 
+  @override
   final String repo;
+  @override
   final String branch;
+  @override
   final String token;
   final List<int> publicKey;
   final List<int> formsKey;
@@ -122,15 +141,136 @@ class Pairing {
     } on TypeError {
       throw const PairingError('The pairing file is damaged; make a new one.');
     }
-    if (!_repoPattern.hasMatch(pairing.repo) ||
-        pairing.branch.isEmpty ||
-        pairing.token.isEmpty ||
+    if (!_reachable(pairing) ||
         pairing.publicKey.length != crypto.publicKeySize ||
-        pairing.formsKey.length != 32) {
+        pairing.formsKey.length != formsKeySize) {
       throw const PairingError('The pairing file is incomplete; make a new one.');
     }
     return pairing;
   }
+}
+
+bool _reachable(RepoAccess access) =>
+    _repoPattern.hasMatch(access.repo) && access.branch.isNotEmpty && access.token.isNotEmpty;
+
+/// A pairing short enough for a QR code: everything in the pairing file except
+/// the public key, which at 1216 bytes would make a code too dense to scan
+/// from a screen. In its place is the key's SHA-256. The phone fetches the key
+/// from vault.json in the repository and keeps it only if its digest matches,
+/// so the computer still decides which key the phone seals entries to.
+///
+/// The code is a URI, about 300 characters:
+///
+///     minimalist-journal:pair?v=1&repo=…&branch=…&token=…&key=…&forms=…
+///
+/// with the two 32-byte values in unpadded base64url.
+class PairingCode implements RepoAccess {
+  const PairingCode({
+    required this.repo,
+    required this.branch,
+    required this.token,
+    required this.keyDigest,
+    required this.formsKey,
+  });
+
+  factory PairingCode.forPairing(Pairing pairing) => PairingCode(
+    repo: pairing.repo,
+    branch: pairing.branch,
+    token: pairing.token,
+    keyDigest: publicKeyDigest(pairing.publicKey),
+    formsKey: pairing.formsKey,
+  );
+
+  @override
+  final String repo;
+  @override
+  final String branch;
+  @override
+  final String token;
+
+  /// SHA-256 of the journal's public key.
+  final List<int> keyDigest;
+  final List<int> formsKey;
+
+  String encode() => Uri(
+    scheme: pairingCodeScheme,
+    path: 'pair',
+    queryParameters: {
+      'v': pairingCodeVersion,
+      'repo': repo,
+      'branch': branch,
+      'token': token,
+      'key': _base64Url(keyDigest),
+      'forms': _base64Url(formsKey),
+    },
+  ).toString();
+
+  /// Read a scanned code. Throws [PairingError] for anything that is not a
+  /// complete pairing code from this version of the app.
+  static PairingCode parse(String text) {
+    final uri = Uri.tryParse(text.trim());
+    if (uri == null || uri.scheme != pairingCodeScheme || uri.path != 'pair') {
+      throw const PairingError('That is not a journal pairing code.');
+    }
+    final fields = uri.queryParameters;
+    if (fields['v'] != pairingCodeVersion) {
+      throw const PairingError('That code is from a different version of the app.');
+    }
+    final PairingCode code;
+    try {
+      code = PairingCode(
+        repo: fields['repo'] ?? '',
+        branch: fields['branch'] ?? '',
+        token: fields['token'] ?? '',
+        keyDigest: _fromBase64Url(fields['key'] ?? ''),
+        formsKey: _fromBase64Url(fields['forms'] ?? ''),
+      );
+    } on FormatException {
+      throw const PairingError('That code is damaged; show it again on the computer.');
+    }
+    if (!_reachable(code) ||
+        code.keyDigest.length != publicKeyDigestSize ||
+        code.formsKey.length != formsKeySize) {
+      throw const PairingError('That code is incomplete; show it again on the computer.');
+    }
+    return code;
+  }
+}
+
+String _base64Url(List<int> bytes) => base64Url.encode(bytes).replaceAll('=', '');
+
+List<int> _fromBase64Url(String text) => base64Url.decode(base64Url.normalize(text));
+
+/// Complete a scanned code into a pairing: fetch the journal's public key from
+/// the repository, and keep it only if it is the key the computer showed.
+Future<Pairing> pairingFromCode(PairingCode code, GitHubRemote remote) async {
+  final snapshot = await remote.snapshot();
+  final sha = snapshot.files[headerFile];
+  if (sha == null) {
+    throw PairingError(
+      '${code.repo} holds no journal yet. Let the journal on your computer sync, then scan '
+      'again.',
+    );
+  }
+  final VaultHeader header;
+  try {
+    header = VaultHeader.fromJson(await remote.blob(sha));
+  } on VaultError {
+    throw PairingError('The journal in ${code.repo} could not be read.');
+  }
+  if (!sameBytes(publicKeyDigest(header.publicKey), code.keyDigest)) {
+    throw PairingError(
+      '${code.repo} holds a different journal than the computer that showed this code. '
+      'Let that computer sync, then scan again.',
+    );
+  }
+  return Pairing(
+    repo: code.repo,
+    branch: code.branch,
+    token: code.token,
+    publicKey: header.publicKey,
+    formsKey: code.formsKey,
+  );
 }
 
 /// The phone's folder: its pairing, the entry being written, and the outbox.
@@ -152,9 +292,12 @@ class CaptureStore {
   /// Check a pairing file and keep it.
   Pairing pair(List<int> data) {
     final pairing = Pairing.fromJson(data);
-    writeAtomic(pairingPath, pairing.toJson());
+    keep(pairing);
     return pairing;
   }
+
+  /// Keep a pairing, replacing any earlier one.
+  void keep(Pairing pairing) => writeAtomic(pairingPath, pairing.toJson());
 
   /// The tracker form copied from the journal, or an empty one if there is
   /// none yet or the copy is damaged (the next send fetches it again).
@@ -233,8 +376,8 @@ class SendReport {
   }
 }
 
-GitHubRemote pairedRemote(Pairing pairing) =>
-    GitHubRemote(pairing.repo, pairing.token, branch: pairing.branch);
+GitHubRemote pairedRemote(RepoAccess access) =>
+    GitHubRemote(access.repo, access.token, branch: access.branch);
 
 /// Send every finished entry in one commit, delete the phone's copies, and
 /// refresh the settings, prompts and form. Retries if a computer pushes at the

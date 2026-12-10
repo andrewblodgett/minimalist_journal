@@ -45,6 +45,7 @@ Future<AppState> showApp(
   List<Entry>? entries,
   TrackerForm form = const TrackerForm(),
   bool writingAids = false,
+  String syncRepo = '',
 }) async {
   final folder = Directory.systemTemp.createTempSync('journal-ui-');
   addTearDown(() => folder.deleteSync(recursive: true));
@@ -53,6 +54,7 @@ Future<AppState> showApp(
     config: '${folder.path}/config',
     cache: '${folder.path}/cache',
   );
+  if (syncRepo.isNotEmpty) saveConfig(places, Config(syncRepo: syncRepo));
   if (journalExists) {
     await tester.runAsync(() async {
       final root = '${folder.path}/vault';
@@ -66,7 +68,7 @@ Future<AppState> showApp(
   final journal = Journal(
     places: places,
     bundledPrompts: 'What happened today?\n',
-    environment: const {},
+    environment: {if (syncRepo.isNotEmpty) tokenVariable: syncToken},
     whereAmI: () async => null,
   );
   final words = writingAids
@@ -95,6 +97,9 @@ Future<void> unlock(WidgetTester tester, AppState app) async {
   await tester.runAsync(() => app.journal.unlock(passphrase));
   await tester.pump();
 }
+
+/// The token a journal made with a sync repository finds in its environment.
+const syncToken = 'github_pat_for_the_tests';
 
 /// Press [stroke] as a person would: modifiers down, the key, modifiers up.
 Future<void> press(WidgetTester tester, Keystroke stroke) async {

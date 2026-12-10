@@ -12,6 +12,9 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import com.google.zxing.client.android.Intents
+import com.journeyapps.barcodescanner.ScanIntentResult
+import com.journeyapps.barcodescanner.ScanOptions
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -20,13 +23,14 @@ import java.io.ByteArrayOutputStream
 /**
  * The few things the journal's phone app needs from Android, answered on one
  * channel (lib/platform/phone.dart is the other end): the app's private folder,
- * the system file picker for the pairing file, and where the phone is.
- * Everything else is Dart.
+ * the camera for the pairing code, the system file picker for a pairing file,
+ * and where the phone is. Everything else is Dart.
  */
 class MainActivity : FlutterActivity() {
     private val locationManager by lazy { getSystemService(LOCATION_SERVICE) as LocationManager }
 
-    /** The Dart call waiting for the file picker, or for the permission dialog. */
+    /** The Dart call waiting for the scanner, the file picker, or the permission dialog. */
+    private var waitingForScan: MethodChannel.Result? = null
     private var waitingForFile: MethodChannel.Result? = null
     private var waitingForPermission: MethodChannel.Result? = null
 
@@ -36,6 +40,7 @@ class MainActivity : FlutterActivity() {
             .setMethodCallHandler { call, result ->
                 when (call.method) {
                     "storageFolder" -> result.success(filesDir.absolutePath)
+                    "scanPairingCode" -> scanPairingCode(result)
                     "pickPairingFile" -> pickPairingFile(result)
                     "askForLocation" -> askForLocation(result)
                     "lastFix" -> result.success(lastFix(call.argument<Int>("ms")!!.toLong()))
@@ -43,6 +48,39 @@ class MainActivity : FlutterActivity() {
                     else -> result.notImplemented()
                 }
             }
+    }
+
+    // --- the pairing code ---
+
+    /**
+     * Opens zxing's scanner, which decodes on the phone itself: no Google Play
+     * services and no network. It asks for the camera the first time; if that is
+     * refused it closes at once, and Dart says why.
+     */
+    private fun scanPairingCode(result: MethodChannel.Result) {
+        waitingForScan?.success(null) // an earlier scanner that never answered
+        waitingForScan = result
+        val options = ScanOptions()
+            .setDesiredBarcodeFormats(ScanOptions.QR_CODE)
+            .setPrompt("Point the camera at the code in the journal's Settings")
+            .setBeepEnabled(false)
+            .setOrientationLocked(false)
+            .addExtra(Intents.Scan.SHOW_MISSING_CAMERA_PERMISSION_DIALOG, false)
+        startActivityForResult(options.createScanIntent(this), SCAN_CODE)
+    }
+
+    private fun answerScan(resultCode: Int, data: Intent?) {
+        val result = waitingForScan ?: return
+        waitingForScan = null
+        if (data?.getBooleanExtra(Intents.Scan.MISSING_CAMERA_PERMISSION, false) == true) {
+            result.error("camera-not-allowed", "The camera is not allowed.", null)
+            return
+        }
+        if (resultCode != RESULT_OK || data == null) {
+            result.success(null) // closed without a code
+            return
+        }
+        result.success(ScanIntentResult.parseActivityResult(resultCode, data).contents)
     }
 
     // --- the pairing file ---
@@ -59,7 +97,13 @@ class MainActivity : FlutterActivity() {
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode != PICK_FILE) return
+        when (requestCode) {
+            SCAN_CODE -> answerScan(resultCode, data)
+            PICK_FILE -> answerFilePicker(resultCode, data)
+        }
+    }
+
+    private fun answerFilePicker(resultCode: Int, data: Intent?) {
         val result = waitingForFile ?: return
         waitingForFile = null
         val uri = data?.data
@@ -195,6 +239,7 @@ class MainActivity : FlutterActivity() {
     companion object {
         private const val PICK_FILE = 1
         private const val ASK_LOCATION = 2
+        private const val SCAN_CODE = 3
         private const val MAX_PAIRING_BYTES = 64 * 1024
 
         /** A GPS fix this close needs no further waiting. */

@@ -154,7 +154,10 @@ class TrackerForm {
   }
 }
 
-/// The key that opens `forms.sealed`, derived from the journal's seed.
+const formsKeySize = 32;
+
+/// The key that opens `forms.sealed`, derived from the journal's seed
+/// ([formsKeySize] bytes).
 List<int> formsKeyFromSeed(List<int> seed) => crypto.hkdfSha256(seed, _formsKeyInfo);
 
 List<int> sealForm(List<int> key, TrackerForm form) {

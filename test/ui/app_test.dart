@@ -1,13 +1,16 @@
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:journal/core/capture.dart';
 import 'package:journal/core/entry.dart';
 import 'package:journal/core/forms.dart';
 import 'package:journal/core/moment.dart';
+import 'package:journal/core/vault.dart';
 import 'package:journal/ui/commands.dart';
 import 'package:journal/ui/editor_session.dart';
 import 'package:journal/ui/keys.dart';
 import 'package:journal/ui/map_view.dart';
+import 'package:journal/ui/qr_view.dart';
 import 'package:journal/ui/shell.dart';
 import 'package:journal/ui/top_bar.dart';
 
@@ -218,5 +221,31 @@ void main() {
     await tester.tap(find.text('Show all'));
     await tester.pump();
     expect(app.shell.placeFilter, isNull);
+  });
+
+  testWidgets('Settings shows a pairing code for this journal only after a click', (tester) async {
+    final app = await showApp(tester, syncRepo: 'me/journal-sync');
+    await unlock(tester, app);
+    await press(tester, const Keystroke.ctrl(LogicalKeyboardKey.comma));
+    expect(find.byType(QrView), findsNothing);
+
+    final show = find.text('Show the pairing code');
+    await tester.ensureVisible(show);
+    await tester.pump();
+    await tester.tap(show);
+    await tester.runAsync(() => Future<void>.delayed(Duration.zero)); // the token lookup
+    await tester.pump();
+
+    final code = PairingCode.parse(tester.widget<QrView>(find.byType(QrView)).text);
+    expect(code.repo, 'me/journal-sync');
+    expect(code.token, syncToken);
+    expect(code.keyDigest, publicKeyDigest(app.journal.unlocked!.publicKey));
+    expect(code.formsKey, formsKeyFromSeed(app.journal.unlocked!.seed));
+
+    await tester.tap(find.text('Hide the code'));
+    await tester.pump();
+    expect(find.byType(QrView), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+    app.journal.dispose(); // stops the sync timers
   });
 }

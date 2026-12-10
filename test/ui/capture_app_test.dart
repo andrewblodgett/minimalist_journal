@@ -23,13 +23,18 @@ import '../core/fake_github.dart';
 crypto.KdfParams _quickKdf() =>
     crypto.KdfParams(salt: crypto.randomBytes(16), memoryKib: 256, iterations: 1, lanes: 1);
 
-/// A phone whose file picker returns [pairingFile] and whose location service
-/// is fed by the test, one stream per page.
+/// A phone whose camera reads [pairingCode], whose file picker returns
+/// [pairingFile], and whose location service is fed by the test, one stream per
+/// page.
 class _FakePhone implements PhoneServices {
+  String? pairingCode;
   List<int>? pairingFile;
   final pages = <StreamController<Location>>[];
 
   StreamController<Location> get currentPage => pages.last;
+
+  @override
+  Future<String?> scanPairingCode() async => pairingCode;
 
   @override
   Future<List<int>?> pickPairingFile() async => pairingFile;
@@ -57,6 +62,7 @@ void main() {
   late CaptureStore store;
   late _FakePhone phone;
   late List<int> pairingFile;
+  late String pairingCode;
   final meds = TrackerField.create('took meds', FieldKind.checkbox);
 
   setUp(() async {
@@ -74,6 +80,7 @@ void main() {
       branch: 'main',
       token: github.token,
     ).toJson();
+    pairingCode = PairingCode.forPairing(Pairing.fromJson(pairingFile)).encode();
     store = CaptureStore('$folder/phone');
     phone = _FakePhone();
   });
@@ -83,15 +90,16 @@ void main() {
     Directory(folder).deleteSync(recursive: true);
   });
 
-  CaptureSession session({GitHubRemote Function(Pairing)? remoteFor, DateTime Function()? clock}) =>
-      CaptureSession(
-        store: store,
-        phone: phone,
-        bundledPrompts: 'What surprised you today?',
-        remoteFor:
-            remoteFor ?? (pairing) => GitHubRemote(pairing.repo, pairing.token, api: github.api),
-        clock: clock ?? DateTime.now,
-      );
+  CaptureSession session({
+    GitHubRemote Function(RepoAccess)? remoteFor,
+    DateTime Function()? clock,
+  }) => CaptureSession(
+    store: store,
+    phone: phone,
+    bundledPrompts: 'What surprised you today?',
+    remoteFor: remoteFor ?? (pairing) => GitHubRemote(pairing.repo, pairing.token, api: github.api),
+    clock: clock ?? DateTime.now,
+  );
 
   Future<void> sent(CaptureSession session) async {
     while (session.sendStatus == 'sending…') {
@@ -110,6 +118,59 @@ void main() {
   }
 
   group('pairing', () {
+    test('scanning the code fetches the key it pins, starts a page and sends', () async {
+      final capture = session()..start();
+      phone.pairingCode = pairingCode;
+      var checkedOnGitHub = false;
+      capture.addListener(() => checkedOnGitHub |= capture.checkingPairing);
+      await capture.scanPairingCode();
+      expect(checkedOnGitHub, isTrue);
+      expect(capture.checkingPairing, isFalse);
+      expect(capture.paired, isTrue);
+      expect(store.pairing().publicKey, desktop.publicKey);
+      expect(capture.message, 'Paired with journal ${desktop.fingerprint}.');
+      await sent(capture);
+      expect(capture.form.active.map((field) => field.label), ['took meds']);
+      expect(capture.sendStatus, startsWith('all sent'));
+      capture.dispose();
+    });
+
+    test('a code for a journal the repository does not hold is refused', () async {
+      final other = await Vault.create('$folder/other', 'a passphrase', kdf: _quickKdf());
+      final capture = session()..start();
+      phone.pairingCode = PairingCode.forPairing(
+        Pairing.forJournal(other, repo: github.repo, branch: 'main', token: github.token),
+      ).encode();
+      await capture.scanPairingCode();
+      expect(capture.paired, isFalse);
+      expect(store.isPaired(), isFalse);
+      expect(capture.pairingProblem, contains('different journal'));
+      capture.dispose();
+    });
+
+    test('scanning offline says pairing needs GitHub once', () async {
+      final capture = session(
+        remoteFor: (access) =>
+            GitHubRemote(access.repo, access.token, api: Uri.parse('http://127.0.0.1:9')),
+      )..start();
+      phone.pairingCode = pairingCode;
+      await capture.scanPairingCode();
+      expect(capture.paired, isFalse);
+      expect(capture.pairingProblem, contains('offline'));
+      capture.dispose();
+    });
+
+    test('a QR code that is not a pairing code is refused, and a cancelled scan is not', () async {
+      final capture = session()..start();
+      phone.pairingCode = 'https://example.com/menu';
+      await capture.scanPairingCode();
+      expect(capture.pairingProblem, contains('not a journal pairing code'));
+      phone.pairingCode = null;
+      await capture.scanPairingCode();
+      expect(capture.paired, isFalse);
+      capture.dispose();
+    });
+
     test('choosing the pairing file starts a page and fetches the form', () async {
       final capture = session()..start();
       expect(capture.paired, isFalse);
@@ -289,11 +350,12 @@ void main() {
 
       final capture = session()..start();
       await tester.pumpWidget(CaptureApp(session: capture));
-      expect(find.text('Choose the pairing file'), findsOneWidget);
+      expect(find.text('Scan the pairing code'), findsOneWidget);
+      expect(find.text('Use a pairing file'), findsOneWidget);
       expect(find.text('not paired'), findsOneWidget);
 
-      phone.pairingFile = pairingFile;
-      await tester.tap(find.text('Choose the pairing file'));
+      phone.pairingCode = pairingCode;
+      await tester.tap(find.text('Scan the pairing code'));
       await settle(tester, () => capture.sendStatus.startsWith('all sent'));
       expect(find.text('Write'), findsOneWidget);
       expect(find.text('Begin anywhere.'), findsOneWidget);
