@@ -11,7 +11,8 @@
 /// and location stamp (click the stamp to correct it), and the day's prompt.
 /// Under it: your tracker form. A click anywhere else on the page puts the
 /// caret in the nearest place in the text. While you type, the sidebar and the
-/// footer fade; moving the mouse brings them back.
+/// footer fade (and the top bar, if Settings says so); moving the mouse
+/// anywhere in the window brings them back.
 library;
 
 import 'dart:async';
@@ -24,6 +25,7 @@ import '../core/dates.dart';
 import '../core/entry.dart';
 import '../core/geo.dart';
 import '../core/map_data.dart';
+import '../core/moment.dart';
 import '../core/words.dart';
 import 'app_state.dart';
 import 'content_column.dart';
@@ -36,8 +38,6 @@ import 'shell.dart';
 import 'sidebar.dart';
 import 'widgets.dart';
 import 'writing_aids.dart';
-
-const _fadeDuration = Duration(milliseconds: 400);
 
 class WritePage extends StatefulWidget {
   const WritePage({super.key, required this.app});
@@ -145,12 +145,8 @@ class _WritePageState extends State<WritePage> with SingleTickerProviderStateMix
 
   @override
   Widget build(BuildContext context) {
-    final editor = app.editor;
     return MouseRegion(
-      onHover: (event) {
-        editor.stopTyping();
-        _pointerMoved(event);
-      },
+      onHover: _pointerMoved,
       onExit: (event) => _pointerMoved(event, leftPage: true),
       child: ListenableBuilder(
         listenable: Listenable.merge([shell, app.journal]),
@@ -168,7 +164,7 @@ class _WritePageState extends State<WritePage> with SingleTickerProviderStateMix
         listenable: app.editor,
         builder: (context, child) => AnimatedOpacity(
           opacity: app.editor.typing ? 0.2 : 1,
-          duration: _fadeDuration,
+          duration: typingFade,
           child: child,
         ),
         child: SizedBox(
@@ -254,13 +250,72 @@ class _EditorPaneState extends State<_EditorPane> {
   void initState() {
     super.initState();
     _scroll.addListener(editor.aids.closeOffer); // it would be left behind
+    editor.addListener(_onEditor);
+    _seenText = editor.controller.text;
+    _seenEntry = editor.started;
   }
 
   @override
   void dispose() {
+    editor.removeListener(_onEditor);
     _scroll.dispose();
     super.dispose();
   }
+
+  // --- typewriter scrolling ---
+
+  /// With typewriter scrolling, how far down the pane the line being typed
+  /// stays, as a fraction of its height.
+  static const _typewriterLine = 0.5;
+
+  /// The text, and the entry it belongs to (by when it was started), as last
+  /// seen: only typing moves the page, not opening another entry.
+  String _seenText = '';
+  Moment? _seenEntry;
+
+  void _onEditor() {
+    final text = editor.controller.text, entry = editor.started;
+    final typed = editor.typing && text != _seenText && entry == _seenEntry;
+    _seenText = text;
+    _seenEntry = entry;
+    if (typed && app.journal.settings.typewriter) {
+      // After layout, when the caret is where the new text puts it.
+      WidgetsBinding.instance.addPostFrameCallback((_) => _keepCaretAtLine());
+    }
+  }
+
+  /// Scrolls so the caret's line is [_typewriterLine] of the way down the
+  /// pane, as far as the text allows: near the top of an entry it sits higher.
+  void _keepCaretAtLine() {
+    final text = _text.currentState?.renderEditable;
+    final pane = _stack.currentContext?.findRenderObject() as RenderBox?;
+    final selection = editor.controller.selection;
+    if (!mounted || text == null || pane == null || !text.attached || !_scroll.hasClients) return;
+    if (!selection.isValid) return;
+    final caret = text.localToGlobal(text.getLocalRectForCaret(selection.extent).center);
+    final line = pane.localToGlobal(Offset(0, pane.size.height * _typewriterLine));
+    final position = _scroll.position;
+    final target = (position.pixels + caret.dy - line.dy).clamp(
+      position.minScrollExtent,
+      position.maxScrollExtent,
+    );
+    // A jump, a line at a time, as a typewriter's carriage moves. (An
+    // animation would be cut short by the text field revealing its caret.)
+    if ((target - position.pixels).abs() >= 1) _scroll.jumpTo(target);
+  }
+
+  /// The text's scrollbar, out of sight while you type: once the text
+  /// reaches the bottom, or always with typewriter scrolling, every new line
+  /// scrolls, and the thumb would flash at the edge of the window.
+  Widget _quietScrollbar(BuildContext context, Widget text) => ScrollConfiguration(
+    behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
+    child: ListenableBuilder(
+      listenable: editor,
+      builder: (context, text) =>
+          JournalScrollbar(controller: _scroll, hidden: editor.typing, child: text!),
+      child: text,
+    ),
+  );
 
   /// Where the fix menu goes: just under [word], in the pane's coordinates.
   Offset? _under(WordAt word) {
@@ -330,7 +385,7 @@ class _EditorPaneState extends State<_EditorPane> {
                   );
                   return Stack(
                     children: [
-                      Positioned.fill(child: text),
+                      Positioned.fill(child: _quietScrollbar(context, text)),
                       placedGrip(
                         context,
                         app.journal,
@@ -439,7 +494,13 @@ class _EditorPaneState extends State<_EditorPane> {
           ),
         ],
         // Room to click below the text, and to scroll its end up the window.
-        SizedBox(height: math.max(120, viewport * 0.45)),
+        // With typewriter scrolling, enough that the last line can reach its
+        // height.
+        SizedBox(
+          height: journal.settings.typewriter
+              ? viewport * (1 - _typewriterLine)
+              : math.max(120, viewport * 0.45),
+        ),
       ],
     );
   }
@@ -716,7 +777,7 @@ class _Footer extends StatelessWidget {
         final away = journal.awayFromHomeKm;
         return AnimatedOpacity(
           opacity: editor.typing ? 0 : 1,
-          duration: _fadeDuration,
+          duration: typingFade,
           child: SizedBox(
             height: 36,
             child: Padding(

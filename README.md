@@ -42,6 +42,12 @@ of its day and opens read-only, though you can still copy from it or delete it. 
 with the time and with where you wrote it; the stamp sits under the date, and
 clicking it lets you correct it.
 
+While you type, everything around the text fades: the sidebar, the word count, the
+scrollbar and the top bar. Moving the mouse brings them back. Settings → Writing can
+keep the top bar from fading, and can turn on typewriter scrolling, which keeps the
+line you are typing halfway down the window and moves the text up past it, a line at
+a time, instead of letting your writing sink to the bottom edge.
+
 The keys are the ones VS Code uses. The ones you will reach for most:
 
 | Keys | Does |

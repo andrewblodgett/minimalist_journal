@@ -10,6 +10,7 @@ import 'package:flutter/widgets.dart';
 
 import '../platform/window.dart';
 import 'app_state.dart';
+import 'editor_session.dart' show typingFade;
 import 'look.dart';
 import 'shell.dart';
 import 'widgets.dart';
@@ -21,8 +22,23 @@ class TopBar extends StatelessWidget {
 
   final AppState app;
 
+  /// Faded while you type, if Settings says so, unless something in it is in
+  /// use: a sheet open under it, or a chord half pressed.
+  bool get _faded =>
+      app.journal.settings.fadeTopBar &&
+      app.editor.typing &&
+      app.shell.sheet == null &&
+      app.shell.pendingChord == null;
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: Listenable.merge([app.editor, app.shell, app.journal]),
+    builder: (context, bar) =>
+        AnimatedOpacity(opacity: _faded ? 0 : 1, duration: typingFade, child: bar),
+    child: _bar(context),
+  );
+
+  Widget _bar(BuildContext context) {
     final look = Look.of(context);
     final shell = app.shell, journal = app.journal, window = app.window;
     return SizedBox(

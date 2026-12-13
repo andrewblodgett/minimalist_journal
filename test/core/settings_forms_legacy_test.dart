@@ -19,6 +19,16 @@ void main() {
       expect(settings.interfaceFont, defaultInterfaceFont);
     });
 
+    test('the top bar fades and typewriter scrolling is off until changed, and both are kept', () {
+      const fresh = Settings();
+      expect((fresh.fadeTopBar, fresh.typewriter), (true, false));
+      final changed = fresh.copyWith(fadeTopBar: false, typewriter: true);
+      final read = Settings.fromJson(
+        jsonDecode(jsonEncode(changed.toJson())) as Map<String, Object?>,
+      );
+      expect((read.fadeTopBar, read.typewriter), (false, true));
+    });
+
     test('values are clamped and nonsense is ignored', () {
       final settings = Settings.fromJson({
         'text_size': 200,

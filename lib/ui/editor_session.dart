@@ -26,6 +26,10 @@ import 'writing_aids.dart';
 
 const autosaveDelay = Duration(seconds: 2);
 
+/// How long the page's surroundings take to fade out when typing starts, and
+/// back in when the mouse moves.
+const typingFade = Duration(milliseconds: 400);
+
 class EditorSession extends ChangeNotifier {
   /// With [words], the editor checks spelling and suggests words (see
   /// writing_aids.dart); without, it is plain.
@@ -83,7 +87,8 @@ class EditorSession extends ChangeNotifier {
   String get status => _status;
   String _status = '';
 
-  /// True from a keystroke until the mouse moves: the page's surroundings fade.
+  /// True from a keystroke until the mouse moves: the page's surroundings fade
+  /// (over [typingFade]).
   bool get typing => _typing;
   bool _typing = false;
 

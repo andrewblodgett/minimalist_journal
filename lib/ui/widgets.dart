@@ -733,10 +733,31 @@ class JournalScrollBehavior extends ScrollBehavior {
     if (details.direction == AxisDirection.left || details.direction == AxisDirection.right) {
       return child;
     }
+    return JournalScrollbar(controller: details.controller, child: child);
+  }
+}
+
+/// The journal's scrollbar: a thin thumb that shows while scrolling. [hidden]
+/// keeps it out of sight (the thumb turns clear rather than going away, so the
+/// scroll view under it keeps its place).
+class JournalScrollbar extends StatelessWidget {
+  const JournalScrollbar({
+    super.key,
+    required this.controller,
+    required this.child,
+    this.hidden = false,
+  });
+
+  final ScrollController? controller;
+  final Widget child;
+  final bool hidden;
+
+  @override
+  Widget build(BuildContext context) {
     final look = Look.of(context);
     return RawScrollbar(
-      controller: details.controller,
-      thumbColor: look.colors.faint.withValues(alpha: 0.5),
+      controller: controller,
+      thumbColor: hidden ? const Color(0x00000000) : look.colors.faint.withValues(alpha: 0.5),
       radius: const Radius.circular(3),
       thickness: 6,
       minThumbLength: 36,

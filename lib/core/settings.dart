@@ -39,6 +39,8 @@ class Settings {
     this.checkSpelling = true,
     this.suggestWords = true,
     this.searchByMeaning = true,
+    this.fadeTopBar = true,
+    this.typewriter = false,
   });
 
   /// Entries, entry dates and page headings.
@@ -72,6 +74,13 @@ class Settings {
   /// Sidebar search also lists entries close in meaning (lib/core/meaning.dart).
   final bool searchByMeaning;
 
+  /// Fade the top bar while you type, as the sidebar and footer do.
+  final bool fadeTopBar;
+
+  /// Keep the line you are typing at one height in the window, scrolling the
+  /// text up past it, rather than letting it sink to the bottom.
+  final bool typewriter;
+
   Theme get colors => themes[theme] ?? themes[defaultTheme]!;
 
   Settings copyWith({
@@ -87,6 +96,8 @@ class Settings {
     bool? checkSpelling,
     bool? suggestWords,
     bool? searchByMeaning,
+    bool? fadeTopBar,
+    bool? typewriter,
   }) => Settings(
     textFont: textFont ?? this.textFont,
     interfaceFont: interfaceFont ?? this.interfaceFont,
@@ -100,6 +111,8 @@ class Settings {
     checkSpelling: checkSpelling ?? this.checkSpelling,
     suggestWords: suggestWords ?? this.suggestWords,
     searchByMeaning: searchByMeaning ?? this.searchByMeaning,
+    fadeTopBar: fadeTopBar ?? this.fadeTopBar,
+    typewriter: typewriter ?? this.typewriter,
   ).clamped();
 
   Settings clamped() {
@@ -122,6 +135,8 @@ class Settings {
       checkSpelling: checkSpelling,
       suggestWords: suggestWords,
       searchByMeaning: searchByMeaning,
+      fadeTopBar: fadeTopBar,
+      typewriter: typewriter,
     );
   }
 
@@ -138,6 +153,8 @@ class Settings {
     required this.checkSpelling,
     required this.suggestWords,
     required this.searchByMeaning,
+    required this.fadeTopBar,
+    required this.typewriter,
   });
 
   Map<String, Object> toJson() => {
@@ -153,6 +170,8 @@ class Settings {
     'check_spelling': checkSpelling,
     'suggest_words': suggestWords,
     'search_by_meaning': searchByMeaning,
+    'fade_top_bar': fadeTopBar,
+    'typewriter_scrolling': typewriter,
   };
 
   /// Reads both this app's file and the Python app's (whose `detail_font` was a
@@ -180,6 +199,8 @@ class Settings {
       checkSpelling: read('check_spelling', defaults.checkSpelling),
       suggestWords: read('suggest_words', defaults.suggestWords),
       searchByMeaning: read('search_by_meaning', defaults.searchByMeaning),
+      fadeTopBar: read('fade_top_bar', defaults.fadeTopBar),
+      typewriter: read('typewriter_scrolling', defaults.typewriter),
     ).clamped();
   }
 }

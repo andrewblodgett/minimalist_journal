@@ -59,16 +59,22 @@ class _Content extends StatelessWidget {
     onKeyEvent: (node, event) => app.onKey(event),
     child: WindowFrame(
       window: app.window,
-      child: Stack(
-        children: [
-          Column(
-            children: [
-              TopBar(app: app),
-              Expanded(child: _Page(app: app)),
-            ],
-          ),
-          SheetLayer(app: app),
-        ],
+      // Moving the mouse anywhere ends typing, bringing back what faded,
+      // the top bar included.
+      child: Listener(
+        behavior: HitTestBehavior.translucent,
+        onPointerHover: (_) => app.editor.stopTyping(),
+        child: Stack(
+          children: [
+            Column(
+              children: [
+                TopBar(app: app),
+                Expanded(child: _Page(app: app)),
+              ],
+            ),
+            SheetLayer(app: app),
+          ],
+        ),
       ),
     ),
   );

@@ -193,9 +193,25 @@ class _Writing extends StatelessWidget {
           onChanged: (on) => change(settings.copyWith(suggestWords: on)),
         ),
       ),
+      _Row(
+        'Fade the top bar',
+        about: 'While you type, as the sidebar and word count do. Moving the mouse brings it back.',
+        control: Toggle(
+          value: settings.fadeTopBar,
+          onChanged: (on) => change(settings.copyWith(fadeTopBar: on)),
+        ),
+      ),
+      _Row(
+        'Typewriter scrolling',
+        about: 'Keep the line you are typing at one height, and scroll the text up past it.',
+        control: Toggle(
+          value: settings.typewriter,
+          onChanged: (on) => change(settings.copyWith(typewriter: on)),
+        ),
+      ),
       const _Note(
-        'Both learn from your entries while the journal is unlocked, here on this computer. '
-        'Nothing you write is sent anywhere to be checked.',
+        'Spelling and suggestions learn from your entries while the journal is unlocked, '
+        'here on this computer. Nothing you write is sent anywhere to be checked.',
       ),
     ]);
   }
