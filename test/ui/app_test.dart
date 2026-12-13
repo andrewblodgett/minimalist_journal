@@ -218,11 +218,11 @@ void main() {
     await tester.pump();
     await tester.pump();
     expect(app.shell.page, JournalPage.write);
-    expect(app.shell.placeFilter?.ids, hasLength(3));
+    expect((app.shell.listFilter! as PlaceFilter).ids, hasLength(3));
     expect(find.textContaining('3 entries near 40.0150'), findsOneWidget);
     await tester.tap(find.text('Show all'));
     await tester.pump();
-    expect(app.shell.placeFilter, isNull);
+    expect(app.shell.listFilter, isNull);
   });
 
   testWidgets('Settings shows a pairing code for this journal only after a click', (tester) async {

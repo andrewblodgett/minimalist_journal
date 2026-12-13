@@ -51,6 +51,7 @@ The keys are the ones VS Code uses. The ones you will reach for most:
 | Ctrl+Shift+P | every command, with its keys |
 | Ctrl+B | pin the entry sidebar beside the text, or unpin it |
 | Ctrl+F, Ctrl+Shift+F | find in this entry, search all entries |
+| Ctrl+Shift+R | entries close in meaning to this one |
 | Ctrl+G | go to a date |
 | Ctrl+PageUp, Ctrl+PageDown | newer and older entry |
 | Ctrl+1, Ctrl+2, Ctrl+, | Write, Numbers, Settings |
@@ -82,10 +83,12 @@ then, under "Close in meaning", entries about the same thing in other words: "ti
 of my job" can find the day you wrote "the deadline wore me down". Each of those shows
 the part of the entry that matched.
 
-Under an open entry, "Close in meaning" lists up to three others about the same
-thing, so you can follow a thread back through the journal: the night before an
-interview leads to the week a deadline moved and the thesis meeting. An entry with
-nothing clearly like it lists none.
+Nothing appears beside your writing unless you ask. Ctrl+Shift+R (or "Entries close
+in meaning to this one" in the command palette) lists, in the sidebar, the entries
+about the same thing as the open one, closest first, so you can follow a thread back
+through the journal: the night before an interview leads to the week a deadline
+moved and the thesis meeting. An entry with nothing clearly like it lists none. The
+list goes away when the sidebar does.
 
 This uses [gte-small](https://huggingface.co/thenlper/gte-small), a small language
 model (a 12-layer transformer, 33 million weights) that turns a passage into a list

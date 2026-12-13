@@ -1,6 +1,6 @@
 // Search by meaning in the app, with a stand-in for the model: what gets
 // embedded and when, the sealed cache, failures, the sidebar's "Close in
-// meaning" list, the related entries under an open one, and the setting. (test/core/meaning_test.dart covers the
+// meaning" list, the entries related to an open one, and the setting. (test/core/meaning_test.dart covers the
 // index; test/core/search_model_test.dart the model itself.)
 
 import 'dart:io';
@@ -19,9 +19,8 @@ import 'package:journal/ui/app_state.dart';
 import 'package:journal/ui/journal.dart';
 import 'package:journal/ui/keys.dart';
 import 'package:journal/ui/meaning_search.dart';
-import 'package:journal/ui/related_entries.dart';
 import 'package:journal/ui/shell.dart';
-import 'package:journal/ui/widgets.dart' show Clickable, Toggle;
+import 'package:journal/ui/widgets.dart' show Toggle;
 
 import 'test_app.dart';
 
@@ -219,7 +218,9 @@ void main() {
       stopMeaning(app);
     });
 
-    testWidgets('an open entry lists the others close to it in meaning', (tester) async {
+    testWidgets('entries close in meaning to the open one show only when asked for', (
+      tester,
+    ) async {
       final app = await showApp(
         tester,
         entries: [work, deadline, river],
@@ -227,28 +228,41 @@ void main() {
       );
       await unlock(tester, app);
       await settleMeaning(tester, app.meaning!);
-      final rows = find.descendant(
-        of: find.byType(RelatedEntries),
-        matching: find.byType(Clickable),
-      );
+      const related = Keystroke.ctrl(LogicalKeyboardKey.keyR, shift: true);
+      final date = plainDate(work.created.wall); // the three share a day
 
       app.openEntry(work);
       await tester.pump();
-      expect(find.text('CLOSE IN MEANING'), findsOneWidget);
-      expect(rows, findsOneWidget, reason: 'the deadline entry, not work itself nor the river');
-      // The passage shown is the one closest to the open entry.
-      expect(find.text('…The office deadline wore me down.'), findsOneWidget);
+      expect(find.textContaining('in meaning to'), findsNothing, reason: 'nothing until asked');
 
-      await tester.tap(rows);
-      await tester.pump();
+      await press(tester, related);
+      await tester.pump(const Duration(milliseconds: 200)); // the sidebar slides out
+      expect(find.text('1 entry close in meaning to $date'), findsOneWidget);
+      // The deadline entry, from its passage nearest to work; not work itself,
+      // nor the river.
+      expect(find.text('…The office deadline wore me down.', findRichText: true), findsOneWidget);
+      expect(find.text('We walked by the river.', findRichText: true), findsNothing);
+
+      // The list has the keyboard, so Enter opens the entry.
+      await press(tester, const Keystroke(LogicalKeyboardKey.enter));
       expect(app.editor.entry?.id, deadline.id);
-      // Half of it is about soup, so work, at 0.71, is under the floor.
-      expect(find.text('CLOSE IN MEANING'), findsNothing);
 
-      app.openEntry(work);
+      // Half of that one is about soup, so work, at 0.71, is under the floor.
+      await press(tester, related);
+      expect(find.text('Close in meaning to $date'), findsOneWidget);
+      expect(find.text('Nothing else stands out as close.'), findsOneWidget);
+
+      // Back in the text, the sidebar hides and takes the list with it.
+      await press(tester, const Keystroke(LogicalKeyboardKey.escape));
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(app.shell.sidebarShown, isFalse);
+      expect(app.shell.listFilter, isNull);
+
       app.journal.changeSettings(app.journal.settings.copyWith(searchByMeaning: false));
       await tester.pump();
-      expect(find.text('CLOSE IN MEANING'), findsNothing, reason: 'search by meaning is off');
+      await press(tester, related);
+      expect(app.shell.listFilter, isNull, reason: 'search by meaning is off');
       stopMeaning(app);
     });
 

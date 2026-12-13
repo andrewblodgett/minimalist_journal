@@ -4,6 +4,10 @@
 /// A search lists the entries with the words first, by month, then the
 /// entries close to it in meaning (lib/ui/meaning_search.dart), closest first.
 ///
+/// The list can also be narrowed to the entries written near a dot on the
+/// map, or to those close in meaning to the open entry (Ctrl+Shift+R), which
+/// are listed closest first.
+///
 /// While the journal is locked the sidebar asks for the passphrase instead.
 /// Writing never needs it, so the editor works either way.
 library;
@@ -195,9 +199,14 @@ class _EntryListState extends State<_EntryList> {
 
   List<Entry>? _source;
   String _query = '';
-  PlaceFilter? _filter;
+  ListFilter? _filter;
 
-  /// The entries the map filter leaves (all of them without one).
+  /// What the model answered for a [RelatedFilter], and where in each entry
+  /// the passage closest to the open one starts.
+  List<MeaningMatch>? _related;
+  Map<String, int> _passageOf = const {};
+
+  /// The entries the filter leaves (all of them without one).
   List<Entry> _pool = const [];
 
   /// The entries with the query's words.
@@ -260,19 +269,44 @@ class _EntryListState extends State<_EntryList> {
   void _refresh() {
     final entries = app.journal.entries;
     final query = app.shell.sidebarQuery.text.trim();
-    final filter = app.shell.placeFilter;
-    if (identical(entries, _source) && query == _query && identical(filter, _filter)) return;
+    final filter = app.shell.listFilter;
+    // The same list until the index changes (MeaningSearch.relatedTo).
+    final related = switch (filter) {
+      RelatedFilter(:final entry) => meaning?.relatedTo(entry.id) ?? const <MeaningMatch>[],
+      _ => null,
+    };
+    if (identical(entries, _source) &&
+        query == _query &&
+        identical(filter, _filter) &&
+        identical(related, _related)) {
+      return;
+    }
     final queryChanged = query != _query;
+    final filterChanged = !identical(filter, _filter);
     _source = entries;
     _query = query;
     _filter = filter;
-    _pool = filter == null
-        ? entries
-        : entries.where((entry) => filter.ids.contains(entry.id)).toList();
+    _related = related;
+    _passageOf = {
+      for (final match in related ?? const <MeaningMatch>[]) match.entryId: match.passageStart,
+    };
+    _pool = switch (filter) {
+      null => entries,
+      PlaceFilter(:final ids) => entries.where((entry) => ids.contains(entry.id)).toList(),
+      RelatedFilter() => _entriesOf(entries, related!),
+    };
     _found = query.isEmpty ? _pool : search(_pool, query);
     if (queryChanged) _askMeaning();
     _buildRows();
+    // A list narrowed afresh puts the arrow keys on its first entry.
+    if (filterChanged && filter != null) _cursor = _listed.firstOrNull?.id;
     if (mounted) setState(() {});
+  }
+
+  /// [matches]' entries, in their order; one deleted since is skipped.
+  static List<Entry> _entriesOf(List<Entry> entries, List<MeaningMatch> matches) {
+    final byId = {for (final entry in entries) entry.id: entry};
+    return [for (final match in matches) ?byId[match.entryId]];
   }
 
   /// Ask the model about the query once typing pauses. Its answer is dropped
@@ -300,21 +334,25 @@ class _EntryListState extends State<_EntryList> {
     final busy = !meaning.ready || meaning.indexing;
     if (_meaningWasBusy && !busy) _askMeaning();
     _meaningWasBusy = busy;
+    _refresh(); // entries close in meaning to the open one may have changed
     if (mounted) setState(() {});
   }
 
   void _buildRows() {
     final rows = <_Row>[];
     _rowOf.clear();
+    // Entries close in meaning to the open one come closest first, each
+    // showing its passage nearest to it; otherwise entries go by month.
+    final byMeaning = _filter is RelatedFilter && _query.isEmpty;
     String? month;
     for (final entry in _found) {
       final heading = monthHeading(entry.created.wall);
-      if (heading != month) {
+      if (!byMeaning && heading != month) {
         rows.add(_HeadingRow(heading));
         month = heading;
       }
       _rowOf[entry.id] = rows.length;
-      rows.add(_EntryRow(entry));
+      rows.add(_EntryRow(entry, passageStart: byMeaning ? _passageOf[entry.id] : null));
     }
 
     final inPool = {for (final entry in _pool) entry.id: entry};
@@ -444,13 +482,24 @@ class _EntryListState extends State<_EntryList> {
             child: Wrap(
               spacing: 10,
               children: [
-                Text(filter.label, style: look.type.caption.copyWith(color: look.colors.ink)),
+                Text(
+                  _filterLabel(filter),
+                  style: look.type.caption.copyWith(color: look.colors.ink),
+                ),
                 TextLink(
                   'Show all',
                   style: look.type.caption,
-                  onTap: () => app.shell.filterByPlace(null),
+                  onTap: () => app.shell.filterList(null),
                 ),
               ],
+            ),
+          ),
+        if (_filter case RelatedFilter(:final entry) when _pool.isEmpty && _query.isEmpty)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
+            child: Text(
+              _whyNoneRelated(entry),
+              style: look.type.caption.copyWith(color: look.colors.faint),
             ),
           ),
         Expanded(
@@ -465,6 +514,25 @@ class _EntryListState extends State<_EntryList> {
         ),
       ],
     );
+  }
+
+  String _filterLabel(ListFilter filter) => switch (filter) {
+    PlaceFilter(:final label) => label,
+    RelatedFilter(:final entry) =>
+      '${_pool.isEmpty ? 'Close' : '${entriesLabel(_pool.length)} close'} '
+          'in meaning to ${plainDate(entry.created.wall)}',
+  };
+
+  /// Why no entry is listed as close in meaning to [entry].
+  String _whyNoneRelated(Entry entry) {
+    final meaning = this.meaning;
+    if (meaning == null || !meaning.enabled) return 'Search by meaning is off.';
+    if (!meaning.ready) return 'Still opening what it has read.';
+    if (meaning.indexing) return 'Still reading entries: ${meaning.done} of ${meaning.toDo}.';
+    if (!meaning.hasRead(entry.id)) {
+      return 'Not read yet: an entry is read half a minute after it stops changing.';
+    }
+    return 'Nothing else stands out as close.';
   }
 
   String _summary(List<Entry> all, int unreadable) {

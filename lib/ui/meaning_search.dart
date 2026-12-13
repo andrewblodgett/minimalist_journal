@@ -57,15 +57,13 @@ class MeaningSearch extends ChangeNotifier {
   static const floor = 0.78;
   static const margin = 0.03;
 
-  /// How many related entries are listed under an open one, and the floor
-  /// for them (see [relatedTo]). Two journal entries score higher against
-  /// each other than a query does against an entry: on the 30 labelled
-  /// entries the median pair scored 0.79 to 0.82. Over that median the same
-  /// margin works, listing 0 to 3 entries for each, mostly the ones a reader
-  /// would pick (for the interview: the deadline, insomnia and thesis). The
-  /// floor matters only below [MeaningIndex.rank]'s ten entries, where the
-  /// median is not trusted.
-  static const relatedListed = 3;
+  /// The floor for entries related to another (see [relatedTo]). Two
+  /// journal entries score higher against each other than a query does
+  /// against an entry: on the 30 labelled entries the median pair scored
+  /// 0.79 to 0.82. Over that median the same margin works, listing 0 to 3
+  /// entries for each, mostly the ones a reader would pick (for the
+  /// interview: the deadline, insomnia and thesis). The floor matters only
+  /// below [MeaningIndex.rank]'s ten entries, where the median is not trusted.
   static const relatedFloor = 0.82;
 
   final Journal journal;
@@ -139,6 +137,9 @@ class MeaningSearch extends ChangeNotifier {
     return index.rank(vector, limit: listed, floor: floor, margin: margin);
   }
 
+  /// Whether the entry [id] has been read, so [relatedTo] can answer for it.
+  bool hasRead(String id) => _index?.entries.containsKey(id) ?? false;
+
   /// The entries closest in meaning to the entry [id] as a whole, closest
   /// first. Empty while unavailable, or until that entry has been read.
   List<MeaningMatch> relatedTo(String id) {
@@ -148,7 +149,7 @@ class MeaningSearch extends ChangeNotifier {
     return _related[id] ??= index.rank(
       own.whole,
       except: id,
-      limit: relatedListed,
+      limit: listed,
       floor: relatedFloor,
       margin: margin,
     );

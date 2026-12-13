@@ -350,6 +350,14 @@ List<Command> buildCommands(AppState app) {
       keys: [_ctrl(LogicalKeyboardKey.keyF, shift: true)],
       run: app.searchAll,
     ),
+    Command(
+      id: 'find.related',
+      title: 'Entries close in meaning to this one',
+      group: CommandGroup.find,
+      keys: [_ctrl(LogicalKeyboardKey.keyR, shift: true)],
+      run: app.showRelated,
+      available: () => !journal.isLocked && editor.entry != null && (app.meaning?.enabled ?? false),
+    ),
 
     // --- view ---
     Command(

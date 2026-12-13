@@ -4,6 +4,8 @@ library;
 
 import 'package:flutter/widgets.dart';
 
+import '../core/entry.dart';
+
 enum JournalPage {
   write('Write'),
   numbers('Numbers'),
@@ -13,13 +15,28 @@ enum JournalPage {
   final String title;
 }
 
-/// Entries picked on the map, which the sidebar lists alone until cleared.
-class PlaceFilter {
+/// Which entries the sidebar lists alone, in place of every entry, until
+/// cleared.
+sealed class ListFilter {
+  const ListFilter();
+}
+
+/// Entries picked on the map.
+class PlaceFilter extends ListFilter {
   const PlaceFilter(this.label, this.ids);
 
   /// "12 entries near 40.0150, −105.2705"
   final String label;
   final Set<String> ids;
+}
+
+/// The entries close in meaning to [entry], asked for by command. The
+/// sidebar works them out as it lists them, so they follow the model's
+/// reading. They are a passing look: hiding the sidebar clears them.
+class RelatedFilter extends ListFilter {
+  const RelatedFilter(this.entry);
+
+  final Entry entry;
 }
 
 /// The overlays that float under the top bar, one at a time.
@@ -49,13 +66,13 @@ class Shell extends ChangeNotifier {
   final sidebarSearchFocus = FocusNode(debugLabel: 'sidebar search');
   final sidebarListFocus = FocusNode(debugLabel: 'sidebar list');
 
-  PlaceFilter? get placeFilter => _placeFilter;
-  PlaceFilter? _placeFilter;
+  ListFilter? get listFilter => _listFilter;
+  ListFilter? _listFilter;
 
   /// List only these entries in the sidebar, or (with null) every entry again.
-  void filterByPlace(PlaceFilter? filter) {
-    if (filter == _placeFilter) return;
-    _placeFilter = filter;
+  void filterList(ListFilter? filter) {
+    if (filter == _listFilter) return;
+    _listFilter = filter;
     notifyListeners();
   }
 
@@ -101,6 +118,12 @@ class Shell extends ChangeNotifier {
     if (peeking == _sidebarPeeking) return;
     _sidebarPeeking = peeking;
     notifyListeners();
+  }
+
+  @override
+  void notifyListeners() {
+    if (!sidebarShown && _listFilter is RelatedFilter) _listFilter = null;
+    super.notifyListeners();
   }
 
   set pendingChord(String? label) {

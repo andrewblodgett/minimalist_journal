@@ -114,7 +114,7 @@ class AppState {
 
   void lock() {
     editor.newEntry();
-    shell.filterByPlace(null);
+    shell.filterList(null);
     journal.lock();
   }
 
@@ -147,10 +147,17 @@ class AppState {
   }
 
   /// List just [filter]'s entries in the sidebar (from a dot on the map).
-  void showPlace(PlaceFilter filter) {
+  void showPlace(PlaceFilter filter) => _showFiltered(filter);
+
+  /// List the entries close in meaning to the open one in the sidebar.
+  void showRelated() {
+    if (editor.entry case final entry?) _showFiltered(RelatedFilter(entry));
+  }
+
+  void _showFiltered(ListFilter filter) {
     shell
-      ..filterByPlace(filter)
-      ..openSidebar();
+      ..openSidebar()
+      ..filterList(filter);
     showPage(JournalPage.write);
     _afterFrame(shell.sidebarListFocus.requestFocus);
   }
