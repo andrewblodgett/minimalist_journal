@@ -36,7 +36,9 @@ changes, and their content sits in one column, as wide as Settings → Appearanc
 Column width makes it (35 to 120 characters), or drag the column's right edge on
 any page. The list of entries stays out of sight until the pointer
 reaches the window's left edge, when it slides out over the page; Ctrl+B pins it
-beside the text instead. Text saves itself two seconds after you stop typing.
+beside the text instead. While the journal is locked the passphrase field lives there,
+hidden the same way, and the bar says "locked": click that to bring out the field
+with the cursor in it. Text saves itself two seconds after you stop typing.
 An entry can be changed for a day after you start it; after that it is the record
 of its day and opens read-only, though you can still copy from it or delete it. Each entry is stamped
 with the time and with where you wrote it; the stamp sits under the date, and

@@ -17,21 +17,28 @@ import 'package:journal/ui/top_bar.dart';
 import 'test_app.dart';
 
 /// What the top bar shows: where it is, and every piece of text in it.
+/// The bar's place and words, leaving out its status, which changes by
+/// design: it says how sync went, or that the journal is locked.
 String _describeTopBar(WidgetTester tester) {
   final bar = find.byType(TopBar);
   expect(bar, findsOneWidget);
   final texts = [
     for (final element in find.descendant(of: bar, matching: find.byType(Text)).evaluate())
       (element.widget as Text).data,
-  ];
+  ]..removeWhere((text) => text == null || text.isEmpty || text == _lockedStatus);
   return '${tester.getRect(bar)} $texts';
 }
+
+const _lockedStatus = 'locked';
+final _barSaysLocked = find.descendant(of: find.byType(TopBar), matching: find.text(_lockedStatus));
 
 void main() {
   testWidgets('the top bar is the same on every page, locked or not', (tester) async {
     final app = await showApp(tester);
+    expect(_barSaysLocked, findsOneWidget);
     final seen = <String>{_describeTopBar(tester)};
     await unlock(tester, app);
+    expect(_barSaysLocked, findsNothing);
     for (final page in [...JournalPage.values, JournalPage.write]) {
       app.showPage(page);
       await tester.pump();

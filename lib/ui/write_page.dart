@@ -3,8 +3,8 @@
 /// The sidebar hides until the pointer reaches the window's left edge, then
 /// slides out over the page and hides again when the pointer leaves it (the
 /// keyboard keeps it out while it is in it). Ctrl+B pins it beside the text
-/// instead. While the journal is locked it stays out, since it holds the
-/// passphrase field.
+/// instead. While the journal is locked it holds the passphrase field, and
+/// hides all the same.
 ///
 /// The editor is a single column of text at your chosen width, centred on the
 /// window as far as the pinned sidebar allows (lib/ui/content_column.dart). Above it: the entry's date, its time
@@ -74,8 +74,11 @@ class _WritePageState extends State<WritePage> with SingleTickerProviderStateMix
 
   Timer? _hide;
   bool _pointerIn = false;
-  bool _focusIn = false;
   bool _wasLocked = false;
+
+  /// Holds the keyboard while it is anywhere in the sidebar, which keeps the
+  /// sidebar out.
+  final _sidebarFocus = FocusNode(canRequestFocus: false, skipTraversal: true);
 
   AppState get app => widget.app;
   Shell get shell => app.shell;
@@ -92,6 +95,7 @@ class _WritePageState extends State<WritePage> with SingleTickerProviderStateMix
   void dispose() {
     shell.removeListener(_followShell);
     app.journal.removeListener(_followJournal);
+    _sidebarFocus.dispose();
     _hide?.cancel();
     _slide.dispose();
     super.dispose();
@@ -105,11 +109,12 @@ class _WritePageState extends State<WritePage> with SingleTickerProviderStateMix
     }
   }
 
-  /// The passphrase field sits in the sidebar, so it stays out while locked;
-  /// once unlocked, the list hides unless pinned.
+  /// Unlocking takes the keyboard from the passphrase field to the text, so
+  /// the sidebar hides unless the pointer is over it. Flutter does not tell
+  /// the sidebar that it lost the keyboard when the focused field goes away.
   void _followJournal() {
     final locked = app.journal.isLocked;
-    if (_wasLocked && !locked) shell.sidebarPeeking = false;
+    if (_wasLocked && !locked) _hideSoon();
     _wasLocked = locked;
   }
 
@@ -131,15 +136,10 @@ class _WritePageState extends State<WritePage> with SingleTickerProviderStateMix
     }
   }
 
-  void _focusChanged(bool focused) {
-    _focusIn = focused;
-    if (!focused) _hideSoon();
-  }
-
   void _hideSoon() {
     _hide?.cancel();
     _hide = Timer(_hideAfter, () {
-      if (!_pointerIn && !_focusIn) shell.sidebarPeeking = false;
+      if (!_pointerIn && !_sidebarFocus.hasFocus) shell.sidebarPeeking = false;
     });
   }
 
@@ -149,9 +149,8 @@ class _WritePageState extends State<WritePage> with SingleTickerProviderStateMix
       onHover: _pointerMoved,
       onExit: (event) => _pointerMoved(event, leftPage: true),
       child: ListenableBuilder(
-        listenable: Listenable.merge([shell, app.journal]),
-        builder: (context, _) =>
-            shell.sidebarPinned || app.journal.isLocked ? _docked(context) : _overlaid(context),
+        listenable: shell,
+        builder: (context, _) => shell.sidebarPinned ? _docked(context) : _overlaid(context),
       ),
     );
   }
@@ -199,9 +198,10 @@ class _WritePageState extends State<WritePage> with SingleTickerProviderStateMix
               onEnter: (_) => _pointerOverSidebar(true),
               onExit: (_) => _pointerOverSidebar(false),
               child: Focus(
-                canRequestFocus: false,
-                skipTraversal: true,
-                onFocusChange: _focusChanged,
+                focusNode: _sidebarFocus,
+                onFocusChange: (focused) {
+                  if (!focused) _hideSoon();
+                },
                 child: ColoredBox(
                   color: Look.of(context).colors.ground,
                   child: Row(

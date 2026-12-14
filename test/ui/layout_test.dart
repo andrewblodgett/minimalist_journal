@@ -31,19 +31,36 @@ bool _sidebarOut(WidgetTester tester) {
 
 void main() {
   group('the entry sidebar', () {
-    testWidgets('stays out while locked, then hides until the pointer reaches the left edge', (
-      tester,
-    ) async {
+    testWidgets('hides until the pointer reaches the left edge, locked or not', (tester) async {
       final app = await showApp(tester);
-      expect(find.text('Passphrase'), findsOneWidget, reason: 'the unlock field is findable');
-
-      await unlock(tester, app);
       await _settle(tester);
-      expect(_riverEntry, findsNothing);
+      final passphrase = find.text('Passphrase');
+      expect(passphrase, findsNothing, reason: 'the passphrase field is out of sight too');
 
       final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
       await mouse.addPointer(location: const Offset(700, 400));
       addTearDown(mouse.removePointer);
+      await mouse.moveTo(const Offset(2, 400));
+      await _settle(tester);
+      expect(passphrase, findsOneWidget);
+      await mouse.moveTo(const Offset(700, 400));
+      await _settle(tester);
+      expect(passphrase, findsNothing);
+
+      // The bar says the journal is locked, and leads to the field.
+      await tester.tap(find.text('locked'));
+      await _settle(tester);
+      expect(passphrase, findsOneWidget);
+      expect(app.unlockFocus.hasFocus, isTrue);
+
+      // Unlocked, the keyboard goes back to the text, and the sidebar goes.
+      // The test unlocks on real time, so the hiding delay runs on it too.
+      await unlock(tester, app);
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 500)));
+      await _settle(tester);
+      expect(app.editor.focus.hasFocus, isTrue);
+      expect(_riverEntry, findsNothing);
+
       await mouse.moveTo(const Offset(2, 400));
       await _settle(tester);
       expect(_sidebarOut(tester), isTrue);
