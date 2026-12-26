@@ -83,6 +83,7 @@ class Look {
       panelOpacity: opacity.panel,
       corners: desktop.corners ?? CornerRadii.round,
       density: followsCosmic ? desktop.density ?? Density.standard : settings.density,
+      headerDensity: followsCosmic ? desktop.headerDensity ?? Density.standard : null,
     );
   }
 
@@ -96,6 +97,7 @@ class Look {
     required this.panelOpacity,
     required this.corners,
     required this.density,
+    required this._headerDensity,
   });
 
   /// What this look is for drawing on.
@@ -120,6 +122,19 @@ class Look {
 
   final Density density;
 
+  /// Null where the look is not COSMIC's.
+  final Density? _headerDensity;
+
+  /// Whether this is COSMIC's own look, and not a theme chosen instead of it.
+  bool get isCosmic => _headerDensity != null;
+
+  /// The height of a window's title bar: with COSMIC's look, its header's.
+  double get titleBarHeight => switch (_headerDensity) {
+    null => 42,
+    Density.compact => 39,
+    Density.standard || Density.spacious => 47,
+  };
+
   /// Whether the desktop shows through the window.
   bool get isGlass => windowOpacity < 1;
 
@@ -140,6 +155,7 @@ class Look {
     panelOpacity: panelOpacity,
     corners: corners,
     density: density,
+    headerDensity: _headerDensity,
   );
 
   bool isSameAs(Look other) =>
@@ -150,7 +166,8 @@ class Look {
       other.windowOpacity == windowOpacity &&
       other.panelOpacity == panelOpacity &&
       other.corners == corners &&
-      other.density == density;
+      other.density == density &&
+      other._headerDensity == _headerDensity;
 
   static Look of(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<LookScope>()!.look;

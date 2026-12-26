@@ -113,7 +113,7 @@ class PhoneBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final look = Look.of(context);
     return SizedBox(
-      height: titleBarHeight,
+      height: look.titleBarHeight,
       child: Stack(
         children: [
           ListenableBuilder(

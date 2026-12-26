@@ -6,62 +6,80 @@ import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
 
+import '../look/contrast.dart';
 import '../look/look.dart';
 import '../widgets/clickable.dart';
 import '../widgets/text.dart';
 import 'app_window.dart';
 import 'cosmic_icon.dart';
 
-const titleBarHeight = 42.0;
+/// How things in a [TitleBar] look, as in COSMIC's own headers: what can be
+/// clicked is in the accent color while the window is in front, and everything
+/// is gray while it is not.
+@immutable
+class TitleBarStyle {
+  const TitleBarStyle({required this.control, required this.text});
 
-class TitleBar extends StatelessWidget {
+  factory TitleBarStyle._of(Look look, {required bool inFront}) {
+    final colors = look.colors;
+    final behind = look.isCosmic ? mix(colors.ground, colors.ink, 0.5) : colors.faint;
+    final base = look.isCosmic ? look.type.text.copyWith(fontSize: _cosmicSize) : look.type.text;
+    return TitleBarStyle(
+      control: base.copyWith(color: inFront ? colors.accentText : behind),
+      text: base.copyWith(color: inFront ? colors.ink : behind),
+    );
+  }
+
+  /// The size of the text in COSMIC's headers.
+  static const _cosmicSize = 14.0;
+
+  /// Under the pointer or keyboard focus: COSMIC's middle gray, a fifth opaque,
+  /// which shows on light and dark alike.
+  static const highlight = Color(0x33636363);
+
+  /// Menus, tabs and buttons.
+  final TextStyle control;
+
+  /// Whatever only says something.
+  final TextStyle text;
+
+  /// Null outside a [TitleBar].
+  static TitleBarStyle? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_TitleBarScope>()?.style;
+
+  static TitleBarStyle of(BuildContext context) => maybeOf(context)!;
+
+  @override
+  bool operator ==(Object other) =>
+      other is TitleBarStyle && other.control == control && other.text == text;
+
+  @override
+  int get hashCode => Object.hash(control, text);
+}
+
+class _TitleBarScope extends InheritedWidget {
+  const _TitleBarScope({required this.style, required super.child});
+
+  final TitleBarStyle style;
+
+  @override
+  bool updateShouldNotify(_TitleBarScope old) => old.style != style;
+}
+
+class TitleBar extends StatefulWidget {
   const TitleBar({super.key, required this.window, required this.child});
 
   final AppWindow window;
 
   /// What is in the bar, [WindowButtons] included, so an app can put them
-  /// wherever its layout needs.
+  /// wherever its layout needs. It finds its colors in [TitleBarStyle.of].
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => SizedBox(
-    height: titleBarHeight,
-    child: Stack(
-      children: [
-        // Behind everything: the part that moves the window.
-        Positioned.fill(
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onPanStart: (_) => window.startMove(),
-            onDoubleTap: window.toggleMaximize,
-          ),
-        ),
-        Positioned.fill(child: child),
-        const Positioned(left: 0, right: 0, bottom: 0, child: Hairline()),
-      ],
-    ),
-  );
+  State<TitleBar> createState() => _TitleBarState();
 }
 
-/// Minimize, maximize and close, with COSMIC's own icons, sizes and colors (from
-/// libcosmic's header bar): in the accent color while the window is in front, in
-/// the text's color while it is not.
-class WindowButtons extends StatefulWidget {
-  const WindowButtons({super.key, required this.window, required this.onClose});
-
-  final AppWindow window;
-
-  /// Closing goes through the app, which may have something to save first.
-  final VoidCallback onClose;
-
-  /// The room between two buttons, and past the last.
-  static const _gap = 8.0, _edge = 7.0;
-
-  @override
-  State<WindowButtons> createState() => _WindowButtonsState();
-}
-
-class _WindowButtonsState extends State<WindowButtons> {
+class _TitleBarState extends State<TitleBar> {
   late final AppLifecycleListener _lifecycle;
   bool _inFront = true;
 
@@ -84,18 +102,59 @@ class _WindowButtonsState extends State<WindowButtons> {
 
   @override
   Widget build(BuildContext context) {
+    final look = Look.of(context);
     final window = widget.window;
-    final colors = Look.of(context).colors;
-    final color = _inFront ? colors.accentText : colors.ink;
+    return SizedBox(
+      height: look.titleBarHeight,
+      child: Stack(
+        children: [
+          // Behind everything: the part that moves the window.
+          Positioned.fill(
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onPanStart: (_) => window.startMove(),
+              onDoubleTap: window.toggleMaximize,
+            ),
+          ),
+          Positioned.fill(
+            child: _TitleBarScope(
+              style: TitleBarStyle._of(look, inFront: _inFront),
+              child: widget.child,
+            ),
+          ),
+          // COSMIC's headers run into the window with no line between.
+          if (!look.isCosmic) const Positioned(left: 0, right: 0, bottom: 0, child: Hairline()),
+        ],
+      ),
+    );
+  }
+}
+
+/// Minimize, maximize and close, with COSMIC's own icons, sizes and spacing
+/// (from libcosmic's header bar). Goes in a [TitleBar].
+class WindowButtons extends StatelessWidget {
+  const WindowButtons({super.key, required this.window, required this.onClose});
+
+  final AppWindow window;
+
+  /// Closing goes through the app, which may have something to save first.
+  final VoidCallback onClose;
+
+  /// The room past the last button.
+  static const _edge = 7.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = TitleBarStyle.of(context).control.color!;
     return ListenableBuilder(
       listenable: window,
       builder: (context, _) {
         final maximized = window.state.maximized;
         return Padding(
-          padding: const EdgeInsets.only(right: WindowButtons._edge),
+          padding: const EdgeInsets.only(right: _edge),
           child: Row(
             mainAxisSize: MainAxisSize.min,
-            spacing: WindowButtons._gap,
+            spacing: Look.of(context).density.extraSmall,
             children: [
               _WindowButton(
                 CosmicIcon.minimize,
@@ -109,7 +168,7 @@ class _WindowButtonsState extends State<WindowButtons> {
                 onTap: window.toggleMaximize,
                 tooltip: maximized ? 'Restore' : 'Maximize',
               ),
-              _WindowButton(CosmicIcon.close, color, onTap: widget.onClose, tooltip: 'Close'),
+              _WindowButton(CosmicIcon.close, color, onTap: onClose, tooltip: 'Close'),
             ],
           ),
         );
@@ -128,10 +187,6 @@ class _WindowButton extends StatelessWidget {
 
   static const _width = 32.0;
 
-  /// COSMIC's highlight under the pointer: a middle gray, a fifth opaque, which
-  /// shows on light and dark alike.
-  static const _highlight = Color(0x33636363);
-
   @override
   Widget build(BuildContext context) {
     // As round as COSMIC's roundness setting makes it, up to a circle.
@@ -145,7 +200,7 @@ class _WindowButton extends StatelessWidget {
         alignment: Alignment.center,
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(radius),
-          color: hovered || focused ? _highlight : null,
+          color: hovered || focused ? TitleBarStyle.highlight : null,
         ),
         child: CosmicIconView(icon, color: color),
       ),

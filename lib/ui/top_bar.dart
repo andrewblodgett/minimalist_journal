@@ -44,7 +44,7 @@ class TopBar extends StatelessWidget {
       child: LayoutBuilder(
         builder: (context, constraints) => Row(
           children: [
-            const SizedBox(width: 12),
+            const SizedBox(width: 7),
             Expanded(
               child: Align(
                 alignment: Alignment.centerLeft,
@@ -52,6 +52,7 @@ class TopBar extends StatelessWidget {
                   listenable: Listenable.merge([shell, journal]),
                   builder: (context, _) => Row(
                     mainAxisSize: MainAxisSize.min,
+                    spacing: 4,
                     children: [
                       for (final page in JournalPage.values)
                         BarTab(
@@ -89,8 +90,9 @@ class TopBar extends StatelessWidget {
   }
 }
 
-/// A page's name in the bar, underlined while it is the page showing. The
-/// phone's bar uses it too.
+/// A page's name in the bar, underlined while it is the page showing. It looks
+/// and is spaced as the menus in COSMIC's headers are. The phone's bar, which is
+/// no title bar, uses it too.
 class BarTab extends StatelessWidget {
   const BarTab({
     super.key,
@@ -108,17 +110,21 @@ class BarTab extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final look = Look.of(context);
+    final titleBarStyle = TitleBarStyle.maybeOf(context)?.control;
     return Clickable(
       onTap: enabled ? onTap : null,
       builder: (context, hovered, focused) {
-        final color = !enabled
-            ? look.colors.faint
-            : (selected || hovered || focused ? look.colors.ink : look.colors.detail);
+        final style =
+            titleBarStyle ??
+            look.type.text.copyWith(
+              color: selected || hovered || focused ? look.colors.ink : look.colors.detail,
+            );
         return Container(
-          height: titleBarHeight,
-          padding: const EdgeInsets.symmetric(horizontal: 10),
+          height: look.titleBarHeight,
+          padding: const EdgeInsets.symmetric(horizontal: 12),
           alignment: Alignment.center,
           decoration: BoxDecoration(
+            color: titleBarStyle != null && (hovered || focused) ? TitleBarStyle.highlight : null,
             border: Border(
               bottom: BorderSide(
                 color: selected && enabled ? look.colors.accent : const Color(0x00000000),
@@ -126,7 +132,7 @@ class BarTab extends StatelessWidget {
               ),
             ),
           ),
-          child: Text(label, style: look.type.text.copyWith(color: color)),
+          child: Text(label, style: enabled ? style : style.copyWith(color: look.colors.faint)),
         );
       },
     );
@@ -193,6 +199,7 @@ class _Status extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final look = Look.of(context);
+    final quiet = TitleBarStyle.of(context).text.color!;
     final journal = app.journal, shell = app.shell;
     return ListenableBuilder(
       listenable: Listenable.merge([journal, shell]),
@@ -203,7 +210,7 @@ class _Status extends StatelessWidget {
         if (chord == null && journal.isLocked) {
           return TextLink(
             'locked',
-            style: look.type.small.copyWith(color: look.colors.faint),
+            style: look.type.small.copyWith(color: quiet),
             onTap: app.focusUnlock,
           );
         }
@@ -219,9 +226,7 @@ class _Status extends StatelessWidget {
           text,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: look.type.small.copyWith(
-            color: journal.syncFailed && chord == null ? look.colors.ink : look.colors.faint,
-          ),
+          style: look.type.small.copyWith(color: quiet),
         );
         if (chord != null || !journal.syncConfigured) return IgnorePointer(child: status);
         // The status doubles as "sync now", and its tooltip says why a sync failed.

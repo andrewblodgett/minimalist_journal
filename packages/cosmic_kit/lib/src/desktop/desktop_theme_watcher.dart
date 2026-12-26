@@ -18,7 +18,8 @@ const _modeId = 'com.system76.CosmicTheme.Mode';
 const _darkId = 'com.system76.CosmicTheme.Dark';
 const _lightId = 'com.system76.CosmicTheme.Light';
 
-/// Where the interface font was kept before it became part of the theme.
+/// Where the headers' size is kept, and the interface font was before it became
+/// part of the theme.
 const _toolkitId = 'com.system76.CosmicTk';
 
 /// How long after a change to wait for the rest: COSMIC writes a theme as
@@ -110,11 +111,15 @@ class DesktopThemeWatcher extends ChangeNotifier {
     // default.
     final themeId = isDark ?? true ? _darkId : _lightId;
     final theme = DesktopTheme.parse(isDark: isDark, read: (file) => _file(themeId, file));
-    if (theme.interfaceFont != null) return theme;
-    return switch (_file(_toolkitId, 'interface_font')) {
-      final text? => theme.withInterfaceFont(parseFontFamily(text)),
-      null => theme,
+    final toolkitFont = switch (_file(_toolkitId, 'interface_font')) {
+      final text? => parseFontFamily(text),
+      null => null,
     };
+    return theme.withToolkit(
+      interfaceFont: theme.interfaceFont ?? toolkitFont,
+      headerDensity: Density.values
+          .asNameMap()[_file(_toolkitId, 'header_size')?.trim().toLowerCase()],
+    );
   }
 
   /// The text of setting [key] of config [id]: the user's, else the system's

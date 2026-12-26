@@ -39,14 +39,14 @@ class SheetLayer extends StatelessWidget {
         return Stack(
           children: [
             Positioned.fill(
-              top: titleBarHeight,
+              top: Look.of(context).titleBarHeight,
               child: GestureDetector(
                 behavior: HitTestBehavior.opaque,
                 onTap: () => _dismiss(sheet),
               ),
             ),
             Positioned(
-              top: titleBarHeight + 6,
+              top: Look.of(context).titleBarHeight + 6,
               left: 0,
               right: 0,
               child: Center(

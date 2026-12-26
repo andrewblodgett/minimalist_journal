@@ -23,6 +23,7 @@ class DesktopTheme {
     this.glass,
     this.corners,
     this.density,
+    this.headerDensity,
     this.interfaceFont,
   });
 
@@ -60,17 +61,22 @@ class DesktopTheme {
   final CornerRadii? corners;
   final Density? density;
 
+  /// How tall COSMIC has windows' headers, which it sets apart from [density].
+  final Density? headerDensity;
+
   /// The font family of COSMIC's own apps.
   final String? interfaceFont;
 
-  DesktopTheme withInterfaceFont(String? family) => DesktopTheme(
+  /// This theme with what COSMIC keeps outside it, in its toolkit's settings.
+  DesktopTheme withToolkit({String? interfaceFont, Density? headerDensity}) => DesktopTheme(
     isDark: isDark,
     accent: accent,
     colors: colors,
     glass: glass,
     corners: corners,
     density: density,
-    interfaceFont: family,
+    headerDensity: headerDensity,
+    interfaceFont: interfaceFont,
   );
 
   @override
@@ -82,10 +88,12 @@ class DesktopTheme {
       other.glass == glass &&
       other.corners == corners &&
       other.density == density &&
+      other.headerDensity == headerDensity &&
       other.interfaceFont == interfaceFont;
 
   @override
-  int get hashCode => Object.hash(isDark, accent, colors, glass, corners, density, interfaceFont);
+  int get hashCode =>
+      Object.hash(isDark, accent, colors, glass, corners, density, headerDensity, interfaceFont);
 }
 
 /// Reads one of the theme's files with [parse]; null where there is no such file.

@@ -50,6 +50,11 @@ void main() {
     expect(theme.corners, CornerRadii.round);
   });
 
+  test("the headers' size comes from the toolkit's settings", () {
+    put(config, 'com.system76.CosmicTk', 1, 'header_size', 'Compact');
+    expect(watcher().theme.headerDensity, Density.compact);
+  });
+
   test('a change in COSMIC is noticed', () async {
     put(config, 'com.system76.CosmicTheme.Mode', 1, 'is_dark', 'true');
     put(config, 'com.system76.CosmicTheme.Dark', 1, 'accent', '(base: "#111111FF")');

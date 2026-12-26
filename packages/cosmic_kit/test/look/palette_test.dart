@@ -61,7 +61,6 @@ void main() {
         palette.ink,
         palette.detail,
         palette.faint,
-        palette.accentText,
         palette.error,
         palette.warning,
         palette.success,
@@ -84,15 +83,16 @@ void main() {
   test('thin glass has no gray text; without glass it does', () {
     final colors = darkTheme.colors!;
     final glass = cosmicPalette(colors, surface: Surface.window, windowOpacity: 0.49);
-    expect([glass.detail, glass.faint, glass.accentText], everyElement(colors.text));
+    expect([glass.detail, glass.faint], everyElement(colors.text));
     final solid = cosmicPalette(colors, surface: Surface.window);
     expect(solid.detail, isNot(colors.text));
   });
 
-  test("the accent itself is exactly COSMIC's", () {
+  test("the accent, and the one to write in, are exactly COSMIC's", () {
     for (final surface in Surface.values) {
       final palette = cosmicPalette(darkTheme.colors!, surface: surface, windowOpacity: 0.49);
       expect(palette.accent, const Color(0xFFC5412E));
+      expect(palette.accentText, darkTheme.colors!.accentText);
     }
   });
 }

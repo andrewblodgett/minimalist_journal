@@ -138,7 +138,8 @@ const cosmicPaletteName = 'cosmic';
 /// COSMIC has one text color. The two quieter ones are worked out from it, and
 /// each is only as quiet as stays readable on [surface], whatever wallpaper is
 /// behind the glass. On thin glass that can leave no room for gray at all, and
-/// then all three are the same.
+/// then all three are the same. The accent COSMIC writes in is used as it is,
+/// so that headers match those of COSMIC's own apps.
 Palette cosmicPalette(
   DesktopColors colors, {
   required Surface surface,
@@ -173,7 +174,7 @@ Palette cosmicPalette(
     faint: text(mix(colors.text, base, 0.4), minimumContrast.faint),
     accent: colors.accent,
     onAccent: colors.onAccent,
-    accentText: text(colors.accentText, minimumContrast.faint),
+    accentText: colors.accentText,
     rule: mix(base, colors.text, 0.2),
     mark: mix(base, colors.text, 0.22),
     error: text(colors.destructive, minimumContrast.faint),
