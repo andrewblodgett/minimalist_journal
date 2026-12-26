@@ -1,7 +1,7 @@
 /// The overlays that float under the top bar, as in VS Code: the command
 /// palette (Ctrl+Shift+P), quick open (Ctrl+P), go to a date (Ctrl+G), the
 /// theme picker (Ctrl+K Ctrl+T), the keyboard cheat sheet (Ctrl+K Ctrl+S), and
-/// the question before deleting an entry.
+/// the questions before deleting an entry or closing with one unsaved.
 library;
 
 import 'package:flutter/services.dart';
@@ -70,6 +70,7 @@ class SheetLayer extends StatelessWidget {
     Sheet.themes => ThemePicker(app: app),
     Sheet.cheatSheet => CheatSheet(app: app),
     Sheet.confirmDelete => ConfirmDelete(app: app),
+    Sheet.confirmQuit => ConfirmQuit(app: app),
   };
 }
 
@@ -592,8 +593,62 @@ class ConfirmDelete extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final look = Look.of(context);
     final entry = app.editor.entry;
+    return _Question(
+      app: app,
+      title: 'Delete this entry?',
+      detail:
+          '${entry == null ? 'It' : entryDate(entry)}, ${entry?.words ?? 0} words. '
+          'It is removed from every device at the next sync, and cannot be brought back.',
+      keep: 'Keep it',
+      confirm: 'Delete',
+      onConfirm: app.deleteEntry,
+    );
+  }
+}
+
+/// Asked when the window is closed and the open page cannot be saved.
+class ConfirmQuit extends StatelessWidget {
+  const ConfirmQuit({super.key, required this.app});
+
+  final AppState app;
+
+  @override
+  Widget build(BuildContext context) => _Question(
+    app: app,
+    title: 'Close without saving?',
+    detail:
+        'The journal folder, ${app.journal.root}, cannot be written to, so what you changed '
+        'last is not saved. It is lost if you close now.',
+    keep: 'Keep it open',
+    confirm: 'Close anyway',
+    onConfirm: app.quitWithoutSaving,
+  );
+}
+
+/// A question before something that cannot be undone.
+class _Question extends StatelessWidget {
+  const _Question({
+    required this.app,
+    required this.title,
+    required this.detail,
+    required this.keep,
+    required this.confirm,
+    required this.onConfirm,
+  });
+
+  final AppState app;
+  final String title;
+  final String detail;
+
+  /// The way out, which Esc takes too.
+  final String keep;
+  final String confirm;
+  final VoidCallback onConfirm;
+
+  @override
+  Widget build(BuildContext context) {
+    final look = Look.of(context);
     return Focus(
       autofocus: true,
       onKeyEvent: (node, event) {
@@ -611,21 +666,20 @@ class ConfirmDelete extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('Delete this entry?', style: look.type.lead.copyWith(color: look.colors.ink)),
+              Text(title, style: look.type.lead.copyWith(color: look.colors.ink)),
               const SizedBox(height: 6),
-              Text(
-                '${entry == null ? 'It' : entryDate(entry)}, ${entry?.words ?? 0} words. '
-                'It is removed from every device at the next sync, and cannot be brought back.',
-                style: look.type.caption,
-              ),
+              Text(detail, style: look.type.caption),
               const SizedBox(height: 16),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: [
-                  Button('Keep it', onTap: () => _close(app)),
-                  const SizedBox(width: 8),
-                  Button('Delete', primary: true, onTap: app.deleteEntry),
-                ],
+              Align(
+                alignment: Alignment.centerRight,
+                child: Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    Button(keep, onTap: () => _close(app)),
+                    Button(confirm, primary: true, onTap: onConfirm),
+                  ],
+                ),
               ),
             ],
           ),

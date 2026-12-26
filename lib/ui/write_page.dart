@@ -25,7 +25,6 @@ import '../core/dates.dart';
 import '../core/entry.dart';
 import '../core/geo.dart';
 import '../core/map_data.dart';
-import '../core/moment.dart';
 import '../core/words.dart';
 import 'app_state.dart';
 import 'content_column.dart';
@@ -252,7 +251,7 @@ class _EditorPaneState extends State<_EditorPane> {
     _scroll.addListener(editor.aids.closeOffer); // it would be left behind
     editor.addListener(_onEditor);
     _seenText = editor.controller.text;
-    _seenEntry = editor.started;
+    _seenPage = editor.page;
   }
 
   @override
@@ -268,16 +267,16 @@ class _EditorPaneState extends State<_EditorPane> {
   /// stays, as a fraction of its height.
   static const _typewriterLine = 0.5;
 
-  /// The text, and the entry it belongs to (by when it was started), as last
-  /// seen: only typing moves the page, not opening another entry.
+  /// The text, and the page it belongs to, as last seen: only typing scrolls,
+  /// not opening another entry.
   String _seenText = '';
-  Moment? _seenEntry;
+  int _seenPage = 0;
 
   void _onEditor() {
-    final text = editor.controller.text, entry = editor.started;
-    final typed = editor.typing && text != _seenText && entry == _seenEntry;
+    final text = editor.controller.text, page = editor.page;
+    final typed = editor.typing && text != _seenText && page == _seenPage;
     _seenText = text;
-    _seenEntry = entry;
+    _seenPage = page;
     if (typed && app.journal.settings.typewriter) {
       // After layout, when the caret is where the new text puts it.
       WidgetsBinding.instance.addPostFrameCallback((_) => _keepCaretAtLine());
@@ -482,11 +481,12 @@ class _EditorPaneState extends State<_EditorPane> {
           inputFormatters: [editor.aids.formatter],
           menuItemsAt: editor.aids.menuItemsAt,
           readOnly: readOnly,
+          undoScope: (editor.page, readOnly),
         ),
         if (fields.isNotEmpty) ...[
           const SizedBox(height: 48),
           TrackerFormView(
-            key: ValueKey(editor.entry?.id ?? 'new ${editor.started.toIso()}'),
+            key: ValueKey(editor.page),
             fields: fields,
             values: trackers,
             onChanged: editor.setTracker,
@@ -760,7 +760,8 @@ class _FindBarState extends State<_FindBar> {
 }
 
 /// Under the editor: when the entry was saved, a note if you seem to have
-/// moved, and the word count. Hidden while you type.
+/// moved, and the word count. Hidden while you type, unless what you type
+/// cannot be saved.
 class _Footer extends StatelessWidget {
   const _Footer({required this.app});
 
@@ -776,7 +777,7 @@ class _Footer extends StatelessWidget {
       builder: (context, _) {
         final away = journal.awayFromHomeKm;
         return AnimatedOpacity(
-          opacity: editor.typing ? 0 : 1,
+          opacity: editor.typing && !editor.saveFailed ? 0 : 1,
           duration: typingFade,
           child: SizedBox(
             height: 36,
@@ -784,7 +785,12 @@ class _Footer extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 20),
               child: Row(
                 children: [
-                  Expanded(child: Text(editor.status, style: caption)),
+                  Expanded(
+                    child: Text(
+                      editor.status,
+                      style: editor.saveFailed ? caption.copyWith(color: look.colors.ink) : caption,
+                    ),
+                  ),
                   if (away != null) ...[
                     Text(
                       'You seem to be about ${thousands(away.round())} km from home.  ',

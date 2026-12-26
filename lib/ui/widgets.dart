@@ -307,6 +307,7 @@ class PlainField extends StatefulWidget {
     this.editableKey,
     this.menuItemsAt,
     this.readOnly = false,
+    this.undoScope,
   });
 
   final TextEditingController controller;
@@ -335,6 +336,11 @@ class PlainField extends StatefulWidget {
 
   /// Text that can be selected and copied, but not changed.
   final bool readOnly;
+
+  /// For a field that shows one text after another: which one it shows now.
+  /// Undo starts over when this changes, so it cannot bring one text into
+  /// another.
+  final Object? undoScope;
 
   @override
   State<PlainField> createState() => _PlainFieldState();
@@ -418,12 +424,13 @@ class _PlainFieldState extends State<PlainField>
       onSelectionChanged: _selectionChanged,
       contextMenuBuilder: (context, state) => _ContextMenu(state: state, extras: _extras(state)),
     );
+    final field = widget.undoScope == null ? editable : _withOwnUndo(editable);
     return MouseRegion(
       cursor: SystemMouseCursors.text,
       child: _gestures.buildGestureDetector(
         behavior: HitTestBehavior.translucent,
         child: hint == null
-            ? editable
+            ? field
             : Stack(
                 children: [
                   ListenableBuilder(
@@ -437,12 +444,33 @@ class _PlainFieldState extends State<PlainField>
                           )
                         : const SizedBox.shrink(),
                   ),
-                  editable,
+                  field,
                 ],
               ),
       ),
     );
   }
+
+  /// [editable] with an undo history that lasts as long as the undo scope.
+  /// Flutter keeps the field's own history for as long as the field, and gives
+  /// no way to clear it, but lets a history above it answer undo in its place.
+  /// (The field moves from one scope to the next by its global key, keeping
+  /// the keyboard.)
+  Widget _withOwnUndo(Widget editable) => UndoHistory<TextEditingValue>(
+    key: ValueKey(widget.undoScope),
+    value: widget.controller,
+    focusNode: widget.focusNode,
+    // As Flutter's own history decides: a word still being composed is not a
+    // step, except on a phone, where every word is composed.
+    shouldChangeUndoStack: (before, now) =>
+        now.selection.isValid &&
+        (now.composing.isCollapsed || _touchScreen) &&
+        before?.text != now.text,
+    undoStackModifier: (value) => value.copyWith(composing: TextRange.empty),
+    onTriggered: (value) =>
+        _editable.currentState?.userUpdateTextEditingValue(value, SelectionChangedCause.keyboard),
+    child: editable,
+  );
 }
 
 bool get _touchScreen =>

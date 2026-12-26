@@ -40,7 +40,7 @@ class RelatedFilter extends ListFilter {
 }
 
 /// The overlays that float under the top bar, one at a time.
-enum Sheet { commands, quickOpen, themes, goToDate, cheatSheet, confirmDelete }
+enum Sheet { commands, quickOpen, themes, goToDate, cheatSheet, confirmDelete, confirmQuit }
 
 class Shell extends ChangeNotifier {
   JournalPage get page => _page;

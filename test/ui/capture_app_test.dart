@@ -267,6 +267,15 @@ void main() {
       capture.dispose();
     });
 
+    testWidgets('filling in the form is sealed two seconds after it stops', (tester) async {
+      final capture = session();
+      capture.setTracker(meds.id, true);
+      expect(Directory(store.draftDir).existsSync(), isFalse);
+      await tester.pump(const Duration(seconds: 2));
+      expect(Directory(store.draftDir).listSync(), hasLength(1));
+      capture.dispose();
+    });
+
     testWidgets('typing is sealed two seconds after it stops', (tester) async {
       // Not started, so nothing is sent: only the page's own timer runs.
       final capture = session();

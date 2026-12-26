@@ -6,7 +6,6 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:journal/core/entry.dart';
 import 'package:journal/core/forms.dart';
-import 'package:journal/core/moment.dart';
 import 'package:journal/ui/app_state.dart';
 import 'package:journal/ui/keys.dart';
 
@@ -16,22 +15,13 @@ const _slept = TrackerField(id: 'slept', label: 'Slept well', kind: FieldKind.ch
 const _mood = TrackerField(id: 'mood', label: 'Mood', kind: FieldKind.scale);
 const _note = 'Read only: an entry can be changed for a day after it is started.';
 
-Entry _startedAgo(Duration ago, String body, {Map<String, Object?>? trackers}) {
-  final now = DateTime.now();
-  return Entry.create(
-    body: body,
-    at: Moment(now.subtract(ago), now.timeZoneOffset),
-    trackers: trackers,
-  );
-}
-
 void main() {
-  final old = _startedAgo(
+  final old = startedAgo(
     const Duration(hours: 25),
     'First line.\nSecond line.',
     trackers: {'slept': true},
   );
-  final recent = _startedAgo(const Duration(hours: 23), 'Still open.');
+  final recent = startedAgo(const Duration(hours: 23), 'Still open.');
 
   EditableText editorText(WidgetTester tester, AppState app) => tester
       .widgetList<EditableText>(find.byType(EditableText))

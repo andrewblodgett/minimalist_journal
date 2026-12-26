@@ -113,7 +113,7 @@ class AppState {
   }
 
   void lock() {
-    editor.newEntry();
+    if (!editor.newEntry()) return; // what is not saved would be lost
     shell.filterList(null);
     journal.lock();
   }
@@ -196,9 +196,23 @@ class AppState {
 
   // --- leaving ---
 
-  /// Save, try one last sync, and close the window.
+  /// Save, try one last sync, and close the window. If the page cannot be
+  /// saved, ask first.
   Future<void> quit() async {
-    editor.save();
+    if (editor.save()) {
+      await _syncAndClose();
+    } else if (shell.sheet != Sheet.confirmQuit) {
+      shell.openSheet(Sheet.confirmQuit);
+    }
+  }
+
+  /// Close even though the page could not be saved.
+  Future<void> quitWithoutSaving() async {
+    shell.closeSheet();
+    await _syncAndClose();
+  }
+
+  Future<void> _syncAndClose() async {
     await journal.syncBeforeClosing();
     await window.close();
   }

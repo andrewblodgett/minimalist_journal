@@ -10,6 +10,7 @@ import 'package:journal/core/config.dart';
 import 'package:journal/core/crypto.dart' as crypto;
 import 'package:journal/core/entry.dart';
 import 'package:journal/core/forms.dart';
+import 'package:journal/core/moment.dart';
 import 'package:journal/core/safetensors.dart';
 import 'package:journal/core/vault.dart';
 import 'package:journal/core/words.dart';
@@ -42,7 +43,8 @@ final bundledLexicon = Lexicon.parse(File('assets/words/english.txt').readAsStri
 /// the editor checks spelling and suggests words, learning from the entries
 /// at once rather than in the background. With [meaningModel] the app
 /// searches by meaning with that stand-in for the model; the test must call
-/// [stopMeaning] before it ends.
+/// [stopMeaning] before it ends. The editor tells the time by [clock], and new
+/// pages are stamped with [whereAmI]'s answer.
 Future<AppState> showApp(
   WidgetTester tester, {
   bool journalExists = true,
@@ -51,6 +53,8 @@ Future<AppState> showApp(
   bool writingAids = false,
   String syncRepo = '',
   Embedding? meaningModel,
+  DateTime Function() clock = DateTime.now,
+  Future<Location?> Function() whereAmI = _nowhere,
 }) async {
   final folder = Directory.systemTemp.createTempSync('journal-ui-');
   addTearDown(() => folder.deleteSync(recursive: true));
@@ -74,7 +78,7 @@ Future<AppState> showApp(
     places: places,
     bundledPrompts: 'What happened today?\n',
     environment: {if (syncRepo.isNotEmpty) tokenVariable: syncToken},
-    whereAmI: () async => null,
+    whereAmI: whereAmI,
   );
   final words = writingAids
       ? WordKnowledge(
@@ -85,7 +89,7 @@ Future<AppState> showApp(
       : null;
   final app = AppState(
     journal: journal,
-    editor: EditorSession(journal, words: words),
+    editor: EditorSession(journal, words: words, clock: clock),
     shell: Shell(),
     window: AppWindow(),
     meaning: meaningModel == null
@@ -103,6 +107,18 @@ Future<AppState> showApp(
   await tester.pumpWidget(JournalApp(app: app));
   await tester.pump();
   return app;
+}
+
+Future<Location?> _nowhere() async => null;
+
+/// An entry started [ago], for the journal [showApp] opens.
+Entry startedAgo(Duration ago, String body, {Map<String, Object?>? trackers}) {
+  final now = DateTime.now();
+  return Entry.create(
+    body: body,
+    at: Moment(now.subtract(ago), now.timeZoneOffset),
+    trackers: trackers,
+  );
 }
 
 Future<void> unlock(WidgetTester tester, AppState app) async {

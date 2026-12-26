@@ -1,10 +1,15 @@
 /// The entry open in the editor, and saving it.
 ///
-/// Text is saved two seconds after you stop typing, on Ctrl+S, and when you
-/// switch entries, leave the Write page or close the window. A new page is not
-/// saved until it has some text. If sync brings in another computer's edit of
-/// the open entry, the editor shows it when nothing typed here is unsaved;
-/// otherwise the next save keeps both versions (see Vault.saveEdit).
+/// The text and the tracker form are saved two seconds after you stop changing
+/// them, on Ctrl+S, and when you switch entries, leave the Write page or close
+/// the window. A new page is dated by the first thing you put on it, and is not
+/// saved until it has some text or a tracker filled in. If sync brings in
+/// another computer's edit of the open entry, the editor shows it when nothing
+/// changed here is unsaved; otherwise the next save keeps both versions (see
+/// Vault.saveEdit).
+///
+/// If a save fails (a full disk, say), the page stays open until one succeeds:
+/// the editor will not move to another entry and lose it.
 ///
 /// An entry opens read-only once it is more than a day old ([changeableFor]).
 /// The clock is asked each time, so an entry left open past its day locks
@@ -12,6 +17,7 @@
 library;
 
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/widgets.dart';
 
@@ -26,6 +32,9 @@ import 'writing_aids.dart';
 
 const autosaveDelay = Duration(seconds: 2);
 
+/// How long after a failed save the editor tries again.
+const retrySaveAfter = Duration(seconds: 10);
+
 /// How long the page's surroundings take to fade out when typing starts, and
 /// back in when the mouse moves.
 const typingFade = Duration(milliseconds: 400);
@@ -33,7 +42,7 @@ const typingFade = Duration(milliseconds: 400);
 class EditorSession extends ChangeNotifier {
   /// With [words], the editor checks spelling and suggests words (see
   /// writing_aids.dart); without, it is plain.
-  EditorSession(this.journal, {WordKnowledge? words}) {
+  EditorSession(this.journal, {WordKnowledge? words, this.clock = DateTime.now}) {
     aids = WritingAids(
       controller: controller,
       focus: focus,
@@ -48,24 +57,40 @@ class EditorSession extends ChangeNotifier {
   }
 
   final Journal journal;
+
+  /// Tells the time (tests move it on).
+  final DateTime Function() clock;
+
   final controller = EditorTextController();
   final focus = FocusNode(debugLabel: 'editor');
   late final WritingAids aids;
+
+  /// Which page is open, by number: it changes when another entry or a blank
+  /// page opens, but not when a new page is first saved. What belongs to one
+  /// page alone, such as its undo history, is keyed by it.
+  int get page => _page;
+  int _page = 0;
 
   /// Null for a new page that has not been saved yet.
   Entry? get entry => _entry;
   Entry? _entry;
 
   /// True for an entry more than a day old, which can be read but not changed.
-  bool get readOnly => !(_entry?.changeableAt(DateTime.now()) ?? true);
+  bool get readOnly => !(_entry?.changeableAt(clock()) ?? true);
 
   /// The blob SHA of the entry's file as this editor last saw it, so a save can
   /// tell when sync replaced the file in the meantime.
   String? _onDisk;
 
-  /// When a new page was opened: its date until it is saved.
+  /// The entry's date and time. For a new page, when it was opened, and then
+  /// when the first thing was put on it.
   Moment get started => _entry?.created ?? _started;
-  Moment _started = Moment.now();
+  late Moment _started = _now;
+
+  Moment get _now {
+    final local = clock();
+    return Moment(local, local.timeZoneOffset);
+  }
 
   /// Today's prompt, shown on an empty new page and kept with the entry.
   String? get prompt => _entry == null ? _prompt : _entry!.prompt;
@@ -73,19 +98,23 @@ class EditorSession extends ChangeNotifier {
 
   /// Where the entry was written. For a new page it arrives a moment after
   /// opening (GeoClue can take a few seconds).
-  Location? get location => _entry?.location ?? _location;
+  Location? get location => _location;
   Location? _location;
 
   /// The tracker form's values for this entry, by field id.
-  Map<String, Object?> get trackers => _entry?.trackers ?? _trackers;
-  Map<String, Object?> _trackers = {};
+  Map<String, Object?> get trackers => _trackers;
+  Map<String, Object?> _trackers = const {};
 
   bool get dirty => _dirty;
   bool _dirty = false;
 
-  /// "saved 9:14", or empty while typing.
+  /// "saved 9:14", why the page could not be saved, or empty while typing.
   String get status => _status;
   String _status = '';
+
+  /// The last save failed, so what is on the page is only in memory.
+  bool get saveFailed => _saveFailed;
+  bool _saveFailed = false;
 
   /// True from a keystroke until the mouse moves: the page's surroundings fade
   /// (over [typingFade]).
@@ -104,29 +133,43 @@ class EditorSession extends ChangeNotifier {
 
   // --- opening ---
 
-  /// A blank page.
-  void newEntry() {
-    save();
-    _entry = null;
-    _onDisk = null;
-    _started = Moment.now();
+  /// A blank page. Answers false, and stays, if the open page cannot be saved.
+  bool newEntry() {
+    if (!save()) return false;
+    _showBlankPage();
+    return true;
+  }
+
+  void _showBlankPage() {
+    _started = _now;
     _prompt = journal.prompts.isEmpty ? null : promptFor(_started.wall, journal.prompts);
-    _location = null;
-    _trackers = {};
-    _setText('');
-    _status = '';
-    notifyListeners();
+    _turnTo(null);
     _stampLocation();
   }
 
+  /// Open [entry], unless the open page cannot be saved.
   void open(Entry entry) {
-    if (entry.id == _entry?.id) return;
-    save();
-    _entry = entry;
-    _onDisk = journal.vault?.fileSha(entry.id);
-    _setText(entry.body);
+    if (entry.id == _entry?.id || !save()) return;
+    _turnTo(entry);
+  }
+
+  /// Show [entry], or a blank page.
+  void _turnTo(Entry? entry) {
+    _page++;
+    _locating++; // a fix still on its way belongs to the page being left
+    _autosave?.cancel();
     _status = '';
+    _saveFailed = false;
+    _show(entry, entry == null ? null : journal.vault?.fileSha(entry.id));
     notifyListeners();
+  }
+
+  void _show(Entry? entry, String? onDisk) {
+    _entry = entry;
+    _onDisk = onDisk;
+    _location = entry?.location;
+    _trackers = entry?.trackers ?? const {};
+    _setText(entry?.body ?? '');
   }
 
   void _setText(String text) {
@@ -146,14 +189,11 @@ class EditorSession extends ChangeNotifier {
     final request = ++_locating;
     final found = await journal.locate();
     if (request != _locating || found == null) return; // another page was opened since
-    final saved = _entry;
-    if (saved == null) {
-      _location = found;
-    } else if (saved.location == null) {
+    _location = found;
+    if (_entry != null) {
       // Saved before the fix arrived: still the place it was started.
-      _entry = saved.copyWith(location: found);
-      _onDisk = journal.vault!.saveEdit(_entry!, _onDisk);
-      journal.entrySaved(_entry!);
+      _dirty = true;
+      save();
     }
     notifyListeners();
   }
@@ -167,10 +207,16 @@ class EditorSession extends ChangeNotifier {
     if (text == _lastText) return;
     _lastText = text;
     _updateFind();
-    _dirty = true;
     _words = wordCount(text);
-    _status = '';
     _typing = true;
+    _changed();
+  }
+
+  /// Something on the page changed: save it soon.
+  void _changed() {
+    if (_entry == null && !_dirty) _started = _now;
+    _dirty = true;
+    if (!_saveFailed) _status = '';
     _autosave?.cancel();
     _autosave = Timer(autosaveDelay, save);
     notifyListeners();
@@ -182,66 +228,74 @@ class EditorSession extends ChangeNotifier {
     notifyListeners();
   }
 
-  void save() {
+  /// Save the page if it changed. Answers false if it could not be, in which
+  /// case [status] says so and it is tried again shortly.
+  bool save() {
     _autosave?.cancel();
     final vault = journal.vault;
-    if (!_dirty || vault == null) return;
-    final body = controller.text;
+    if (!_dirty || vault == null) return true;
     final current = _entry;
-    if (current == null && body.trim().isEmpty) return; // nothing written yet
-    final saved = current == null
-        ? Entry.create(
-            body: body,
-            prompt: _prompt,
-            at: _started,
-            location: _location,
-            trackers: _trackers,
-          )
-        : current.edited(body);
-    _onDisk = vault.saveEdit(saved, _onDisk);
+    if (current == null && controller.text.trim().isEmpty && _trackers.isEmpty) {
+      // Emptied again before it was ever saved.
+      _dirty = false;
+      _saveFailed = false;
+      _status = '';
+      return true;
+    }
+    final saved = _pageAsEntry(current);
+    try {
+      _onDisk = vault.saveEdit(saved, _onDisk);
+    } on FileSystemException {
+      _saveFailed = true;
+      _status = 'Not saved: the journal folder cannot be written to. Trying again…';
+      _autosave = Timer(retrySaveAfter, save);
+      notifyListeners();
+      return false;
+    }
     _entry = saved;
     _dirty = false;
+    _saveFailed = false;
     _status = 'saved ${clockTime(saved.modified.wall)}';
     journal.entrySaved(saved);
     notifyListeners();
+    return true;
   }
 
-  /// Fill in one field of the tracker form.
+  Entry _pageAsEntry(Entry? current) => current == null
+      ? Entry.create(
+          body: controller.text,
+          prompt: _prompt,
+          at: _started,
+          location: _location,
+          trackers: _trackers,
+        )
+      : current.copyWith(
+          body: controller.text,
+          location: _location,
+          trackers: _trackers,
+          modified: _now,
+        );
+
+  /// Fill in one field of the tracker form, or clear it with null.
   void setTracker(String fieldId, Object? value) {
-    if (readOnly) return;
-    final values = {...trackers};
-    if (value == null) {
-      values.remove(fieldId);
-    } else {
-      values[fieldId] = value;
-    }
-    final current = _entry;
-    if (current == null) {
-      _trackers = values;
-      if (controller.text.trim().isNotEmpty) {
-        _dirty = true;
-        save();
-      }
-    } else {
-      _entry = current.copyWith(trackers: values, modified: Moment.now());
-      _onDisk = journal.vault!.saveEdit(_entry!, _onDisk);
-      journal.entrySaved(_entry!);
-    }
-    notifyListeners();
+    if (readOnly || value == _trackers[fieldId]) return;
+    _trackers = {
+      for (final MapEntry(key: id, value: answer) in _trackers.entries)
+        if (id != fieldId) id: answer,
+      fieldId: ?value,
+    };
+    _changed();
   }
 
   /// Correct where this entry was written: a spot set by hand ("manual"), or
   /// the home spot ("home").
   void setLocation(Location spot) {
     if (readOnly) return;
-    final current = _entry;
-    if (current == null) {
-      _location = spot;
-      _locating++; // a fix still on its way must not replace this
-    } else {
-      _entry = current.copyWith(location: spot, modified: Moment.now());
-      _onDisk = journal.vault!.saveEdit(_entry!, _onDisk);
-      journal.entrySaved(_entry!);
+    _location = spot;
+    _locating++; // a fix still on its way must not replace this
+    if (_entry != null) {
+      _dirty = true;
+      save();
     }
     notifyListeners();
   }
@@ -251,8 +305,7 @@ class EditorSession extends ChangeNotifier {
     final current = _entry;
     _dirty = false;
     if (current != null) journal.entryDeleted(current.id);
-    _entry = null;
-    newEntry();
+    _showBlankPage();
   }
 
   void _onJournalChanged() {
@@ -262,9 +315,7 @@ class EditorSession extends ChangeNotifier {
     final newer = unlocked.newerVersion(current.id, _onDisk);
     if (newer == null) return;
     final (entry, sha) = newer;
-    _entry = entry;
-    _onDisk = sha;
-    _setText(entry.body);
+    _show(entry, sha);
     notifyListeners();
   }
 

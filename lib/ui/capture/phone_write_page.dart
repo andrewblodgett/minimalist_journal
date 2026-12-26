@@ -77,6 +77,7 @@ class PhoneWritePage extends StatelessWidget {
           maxLines: null,
           autofocus: true,
           hint: 'Begin anywhere.',
+          undoScope: session.started,
         ),
         if (fields.isNotEmpty) ...[
           const SizedBox(height: 40),

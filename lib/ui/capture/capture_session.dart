@@ -1,8 +1,8 @@
 /// The phone app's state: whether it is paired, the page being written, and
 /// sending.
 ///
-/// The page is sealed two seconds after you stop typing, as soon as you fill in
-/// a form field, and when the app leaves the screen. "Done" files it and gives
+/// The page is sealed two seconds after you stop changing it (its text or its
+/// form), and when the app leaves the screen. "Done" files it and gives
 /// you a fresh page, and so does coming back after an hour away, so the next
 /// thing you write is not glued onto this morning's entry. Entries are sent
 /// when one is filed, when the app comes back, and every five minutes while it
@@ -270,17 +270,18 @@ class CaptureSession extends ChangeNotifier {
     _seenText = controller.text;
     _words = wordCount(_seenText);
     _changed();
+  }
+
+  /// Something on the page changed: seal it soon.
+  void _changed() {
+    _dirty = true;
+    _lastTouched = clock();
     _autosave?.cancel();
     _autosave = Timer(autosaveDelay, save);
     notifyListeners();
   }
 
-  void _changed() {
-    _dirty = true;
-    _lastTouched = clock();
-  }
-
-  /// Fill in one field of the tracker form; saved at once.
+  /// Fill in one field of the tracker form, or clear it with null.
   void setTracker(String fieldId, Object? value) {
     _trackers = {..._trackers};
     if (value == null) {
@@ -289,8 +290,6 @@ class CaptureSession extends ChangeNotifier {
       _trackers[fieldId] = value;
     }
     _changed();
-    save();
-    notifyListeners();
   }
 
   /// A fix keeps replacing the last one unless it is less precise.

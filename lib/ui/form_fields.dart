@@ -249,31 +249,35 @@ class _ChoiceRow extends StatelessWidget {
   );
 }
 
-/// A text input that reports its value when you press Enter or leave it.
-abstract class _CommittingInput extends StatefulWidget {
-  const _CommittingInput();
+/// A text input that reports its value as you type, so that nothing is lost if
+/// the page is left with the caret still in it.
+abstract class _TypedInput extends StatefulWidget {
+  const _TypedInput();
 }
 
-abstract class _CommittingState<W extends _CommittingInput> extends State<W> {
-  late final controller = TextEditingController(text: initialText);
+abstract class _TypedInputState<W extends _TypedInput> extends State<W> {
+  late final controller = TextEditingController(text: valueAsText);
   final focus = FocusNode();
 
-  String get initialText;
-  void commit(String text);
+  /// The value the form holds, as this input writes it.
+  String get valueAsText;
 
   @override
   void initState() {
     super.initState();
-    focus.addListener(() {
-      if (!focus.hasFocus) commit(controller.text);
-    });
+    focus.addListener(_showValue);
   }
 
   @override
   void didUpdateWidget(W oldWidget) {
     super.didUpdateWidget(oldWidget);
-    // Another entry opened: show its value, unless this one is being typed in.
-    if (!focus.hasFocus && controller.text != initialText) controller.text = initialText;
+    _showValue();
+  }
+
+  /// Show the value as the form took it, unless it is being typed: "1." on the
+  /// way to "1.5" must stay as it is.
+  void _showValue() {
+    if (!focus.hasFocus && controller.text != valueAsText) controller.text = valueAsText;
   }
 
   @override
@@ -284,7 +288,7 @@ abstract class _CommittingState<W extends _CommittingInput> extends State<W> {
   }
 }
 
-class _NumberInput extends _CommittingInput {
+class _NumberInput extends _TypedInput {
   const _NumberInput({required this.field, required this.value, required this.onChanged});
 
   final TrackerField field;
@@ -295,14 +299,13 @@ class _NumberInput extends _CommittingInput {
   State<_NumberInput> createState() => _NumberInputState();
 }
 
-class _NumberInputState extends _CommittingState<_NumberInput> {
+class _NumberInputState extends _TypedInputState<_NumberInput> {
   @override
-  String get initialText => widget.value == null ? '' : _plain(widget.value!);
+  String get valueAsText => widget.value == null ? '' : _plain(widget.value!);
 
   static String _plain(num n) => n == n.roundToDouble() ? '${n.round()}' : '$n';
 
-  @override
-  void commit(String text) => widget.onChanged(num.tryParse(text.trim().replaceAll(',', '.')));
+  void _typed(String text) => widget.onChanged(num.tryParse(text.trim().replaceAll(',', '.')));
 
   @override
   Widget build(BuildContext context) {
@@ -318,7 +321,7 @@ class _NumberInputState extends _CommittingState<_NumberInput> {
           textAlign: TextAlign.end,
           keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true),
           inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.,\-]'))],
-          onSubmitted: commit,
+          onChanged: _typed,
         ),
         if (widget.field.unit.isNotEmpty) ...[
           const SizedBox(width: 8),
@@ -329,7 +332,7 @@ class _NumberInputState extends _CommittingState<_NumberInput> {
   }
 }
 
-class _TextInput extends _CommittingInput {
+class _TextInput extends _TypedInput {
   const _TextInput({required this.value, required this.onChanged});
 
   final String value;
@@ -339,14 +342,11 @@ class _TextInput extends _CommittingInput {
   State<_TextInput> createState() => _TextInputState();
 }
 
-class _TextInputState extends _CommittingState<_TextInput> {
+class _TextInputState extends _TypedInputState<_TextInput> {
   @override
-  String get initialText => widget.value;
-
-  @override
-  void commit(String text) => widget.onChanged(text.trim().isEmpty ? null : text);
+  String get valueAsText => widget.value;
 
   @override
   Widget build(BuildContext context) =>
-      BoxedField(controller: controller, focusNode: focus, width: 320, onSubmitted: commit);
+      BoxedField(controller: controller, focusNode: focus, width: 320, onChanged: widget.onChanged);
 }

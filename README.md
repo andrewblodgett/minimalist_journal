@@ -38,8 +38,10 @@ any page. The list of entries stays out of sight until the pointer
 reaches the window's left edge, when it slides out over the page; Ctrl+B pins it
 beside the text instead. While the journal is locked the passphrase field lives there,
 hidden the same way, and the bar says "locked": click that to bring out the field
-with the cursor in it. Text saves itself two seconds after you stop typing.
-An entry can be changed for a day after you start it; after that it is the record
+with the cursor in it. Text and tracker answers save themselves two seconds after you
+stop typing, and when you leave the entry or close the window. If they cannot be saved
+(the disk is full, say), the foot of the page says so and the entry stays open.
+An entry is dated by its first keystroke, and can be changed for a day after that; then it is the record
 of its day and opens read-only, though you can still copy from it or delete it. Each entry is stamped
 with the time and with where you wrote it; the stamp sits under the date, and
 clicking it lets you correct it.
