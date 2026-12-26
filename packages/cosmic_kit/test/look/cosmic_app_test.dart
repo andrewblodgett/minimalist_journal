@@ -87,4 +87,25 @@ void main() {
     expect(onPanel.surface, Surface.panel);
     expect(onPanel.colors.detail, isNot(onPanel.colors.ink));
   });
+
+  testWidgets('a clear panel adds nothing to the glass, and keeps its gray text', (tester) async {
+    late Look onPanel;
+    await tester.pumpWidget(
+      LookScope(
+        look: Look(const LookSettings(), desktop: darkTheme, blurred: true),
+        child: Panel(
+          clear: true,
+          child: Builder(
+            builder: (context) {
+              onPanel = Look.of(context);
+              return const SizedBox();
+            },
+          ),
+        ),
+      ),
+    );
+    final box = tester.widget<DecoratedBox>(find.byType(DecoratedBox));
+    expect((box.decoration as BoxDecoration).color, isNull);
+    expect(onPanel.colors.detail, isNot(onPanel.colors.ink));
+  });
 }

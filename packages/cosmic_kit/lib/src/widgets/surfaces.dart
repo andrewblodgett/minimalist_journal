@@ -15,6 +15,7 @@ class Panel extends StatelessWidget {
     super.key,
     this.padding = EdgeInsets.zero,
     this.rounded = true,
+    this.clear = false,
     required this.child,
   });
 
@@ -22,6 +23,11 @@ class Panel extends StatelessWidget {
 
   /// False for one that runs to the window's edges, such as a sidebar.
   final bool rounded;
+
+  /// Leaves out the panel's background, so that the glass is as clear as the
+  /// window's. Text in it is still the gray it would be on a panel, which can
+  /// be hard to read over a bright wallpaper.
+  final bool clear;
   final Widget child;
 
   @override
@@ -29,7 +35,7 @@ class Panel extends StatelessWidget {
     final look = Look.of(context).on(Surface.panel);
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: look.colors.hasPanels ? look.panelBackground : null,
+        color: look.colors.hasPanels && !clear ? look.panelBackground : null,
         borderRadius: rounded ? BorderRadius.circular(look.corners.panel) : null,
       ),
       child: Padding(

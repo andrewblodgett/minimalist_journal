@@ -59,7 +59,7 @@ class _Content extends StatelessWidget {
             children: [
               TopBar(app: app),
               Expanded(
-                child: Panel(rounded: false, child: _Page(app: app)),
+                child: Panel(rounded: false, clear: true, child: _Page(app: app)),
               ),
             ],
           ),

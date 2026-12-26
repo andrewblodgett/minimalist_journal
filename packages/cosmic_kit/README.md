@@ -61,7 +61,8 @@ belongs to a *surface*: the window, a `Panel` on it, or something `Raised` over
 the page. On each, `colors.detail` and `colors.faint` are only as gray as stays
 readable with the worst possible wallpaper behind the window (4.5:1, tested). On
 the window that can mean not gray at all, so put anything with quiet text in it
-in a `Panel`.
+in a `Panel`. `Panel(clear: true)` keeps the gray but leaves out the panel's
+background, for glass as clear as the window's. It gives up that promise.
 
 The accent comes in two colors for the same reason: `accent` is exactly
 COSMIC's, for fills and underlines, and `accentText` is the one to write in.

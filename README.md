@@ -198,7 +198,8 @@ COSMIC to follow, so there it is light or dark as the phone is.
 
 Settings → Text changes the font of your writing and the one for figures, the text
 size, line height and column width. Every theme's text keeps at least the 4.5:1
-contrast WCAG asks of body text. Your own `.ttf` and `.otf` files in
+contrast WCAG asks of body text, except on glass, where a bright wallpaper can bring
+it lower. Your own `.ttf` and `.otf` files in
 `~/.local/share/minimalist-journal/fonts` appear in the font menus.
 
 ## Also in Settings
