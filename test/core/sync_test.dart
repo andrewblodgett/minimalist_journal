@@ -271,6 +271,18 @@ void main() {
       expect(File('$root/$stateFile').existsSync(), isFalse);
     });
 
+    test('an answer that stops halfway counts as being offline', () async {
+      github.stallAnswers = true;
+      final impatient = GitHubRemote(
+        github.repo,
+        github.token,
+        api: github.api,
+        patience: const Duration(milliseconds: 100),
+      );
+      remotes.add(impatient);
+      await expectLater(impatient.snapshot(), throwsA(isA<Offline>()));
+    });
+
     test('a bad token and a public repository are explained', () async {
       await expectLater(remote(token: 'wrong').checkAccess(), _syncError('refused the token'));
       github.private = false;

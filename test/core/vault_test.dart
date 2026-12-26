@@ -139,6 +139,22 @@ void main() {
     expect(first.length, 2);
   });
 
+  test('versions that differ only in the form or the place are both kept', () async {
+    final entry = Entry.create(body: 'the same words', trackers: {'mood': 1, 'slept': true});
+    const place = Location(lat: 1, lon: 2, source: Location.manual);
+    final otherForm = entry.copyWith(trackers: {'mood': 5, 'slept': true});
+    final otherPlace = entry.copyWith(location: place);
+    final sameInAnotherOrder = entry.copyWith(trackers: {'slept': true, 'mood': 1});
+    for (final (other, count) in [(otherForm, 2), (otherPlace, 2), (sameInAnotherOrder, 1)]) {
+      final root = Directory.systemTemp.createTempSync('vault-test-').path;
+      final unlocked = await Vault.create(root, 'pass', kdf: _quickKdf);
+      final seen = unlocked.saveEdit(entry, null);
+      unlocked.save(other); // brought in by sync
+      unlocked.saveEdit(entry, seen);
+      expect((await unlocked.loadAll()).entries, hasLength(count));
+    }
+  });
+
   test('a remembered seed from another journal is refused', () async {
     final root = Directory.systemTemp.createTempSync('vault-test-').path;
     await Vault.create(root, 'pass', kdf: _quickKdf);

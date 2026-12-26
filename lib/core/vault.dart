@@ -21,6 +21,7 @@
 /// with another write. Only decryption, the slow part, runs elsewhere.
 library;
 
+import 'dart:collection';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
@@ -451,17 +452,16 @@ class UnlockedVault extends Vault {
     List<Entry> entries,
     Map<String, _Known> known,
   ) {
-    String version(Entry e) => '${e.created.utc.microsecondsSinceEpoch}\u0000${e.body}';
-    final versions = {for (final e in entries) version(e)};
+    final versions = {for (final e in entries) _contentsOf(e)};
     final ids = {for (final e in entries) e.id};
     final added = <Entry>[];
     for (final (path, copy) in copies) {
       final separate = copy.copyWith(id: uuid5(conflictCopyNamespace, _fileStem(path)));
-      if (!versions.contains(version(copy)) && !ids.contains(separate.id)) {
+      if (!versions.contains(_contentsOf(copy)) && !ids.contains(separate.id)) {
         final saved = save(separate);
         final sha = blobSha(File(saved).readAsBytesSync());
         known[saved] = (stamp: _stampOf(saved)!, sha: sha, entry: separate);
-        versions.add(version(separate));
+        versions.add(_contentsOf(separate));
         ids.add(separate.id);
         added.add(separate);
       }
@@ -477,6 +477,16 @@ class UnlockedVault extends Vault {
     writeAtomic('$root/$headerFile', header.toJson());
   }
 }
+
+/// Everything in an entry but its id and when it was last changed, to tell
+/// whether two versions say the same.
+String _contentsOf(Entry entry) => jsonEncode({
+  ...entry.toMap()
+    ..remove('id')
+    ..remove('modified'),
+  // Two devices may have filled in the form in a different order.
+  'trackers': SplayTreeMap.of(entry.trackers),
+});
 
 String _fileStem(String path) {
   final name = path.substring(path.lastIndexOf('/') + 1);

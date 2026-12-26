@@ -49,6 +49,7 @@ class Journal extends ChangeNotifier {
     required this.bundledPrompts,
     Map<String, String>? environment,
     this.whereAmI = geoclueLocation,
+    this.remoteFor = GitHubRemote.new,
   }) : _environment = environment ?? Platform.environment,
        config = loadConfig(places) {
     final root = this.root;
@@ -63,6 +64,9 @@ class Journal extends ChangeNotifier {
   /// Asks the location service where this computer is (GeoClue, unless a test
   /// says otherwise).
   final Future<Location?> Function() whereAmI;
+
+  /// How to reach the repository to sync with (tests give a stand-in).
+  final GitHubRemote Function(String repo, String token, {String branch}) remoteFor;
   final Map<String, String> _environment;
 
   Config config;
@@ -162,6 +166,7 @@ class Journal extends ChangeNotifier {
     final opened = unlocked;
     if (opened == null) return;
     final result = await opened.loadAll();
+    if (isLocked) return; // locked while they were being read
     entries = result.entries;
     unreadable = result.unreadable;
     notifyListeners();
@@ -362,16 +367,16 @@ class Journal extends ChangeNotifier {
     _syncing = true;
     final savesIncluded = _savesMade;
     _setSyncStatus('syncing', failed: false);
-    SyncReport? report;
     GitHubRemote? remote;
     try {
       final token = await _token();
       if (token == null) {
         throw const SyncError('No GitHub token is stored for sync. Set one in Settings.');
       }
-      remote = GitHubRemote(config.syncRepo, token, branch: config.syncBranch);
-      report = await syncVault(root, remote);
+      remote = remoteFor(config.syncRepo, token, branch: config.syncBranch);
+      final report = await syncVault(root, remote);
       _savesSynced = savesIncluded;
+      await _takeIn(report);
       _setSyncStatus('synced ${clockTime(Moment.now().wall)}', failed: false);
     } on Offline {
       _setSyncStatus('offline', failed: false);
@@ -379,11 +384,13 @@ class Journal extends ChangeNotifier {
       _setSyncStatus(error.message, failed: true);
     } on FileSystemException catch (error) {
       _setSyncStatus('Sync could not write ${error.path}.', failed: true);
+    } catch (error) {
+      // Nothing may leave the status at "syncing", as if it were still going.
+      _setSyncStatus('Sync failed: $error', failed: true);
     } finally {
       remote?.close();
       _syncing = false;
     }
-    if (report != null) await _takeIn(report);
   }
 
   /// Let a running sync finish, then send what it did not include, within
@@ -431,7 +438,7 @@ class Journal extends ChangeNotifier {
   /// Set up sync with a repository and token: checks access first, and
   /// throws [SyncError] if the repository will not do.
   Future<void> connectSync(String repo, String token, {String branch = 'main'}) async {
-    final remote = GitHubRemote(repo, token, branch: branch);
+    final remote = remoteFor(repo, token, branch: branch);
     try {
       await remote.checkAccess();
     } finally {

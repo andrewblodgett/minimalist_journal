@@ -50,6 +50,9 @@ class FakeGitHub {
   /// Runs once, while the next blob is being fetched: simulates an autosave.
   void Function()? whileFetchingBlob;
 
+  /// Start each answer, then go silent in the middle of it.
+  bool stallAnswers = false;
+
   /// Paths whose copy in the tarball is altered.
   Set<String> tamperedInTarball = {};
 
@@ -165,6 +168,12 @@ class FakeGitHub {
     final (status, answer, location) = _answer(request, body);
     final response = request.response..statusCode = status;
     if (location != null) response.headers.set(HttpHeaders.locationHeader, location);
+    if (stallAnswers) {
+      response.contentLength = 1000;
+      response.write('{');
+      await response.flush();
+      return;
+    }
     if (answer != null) {
       response.headers.contentType = ContentType.json;
       response.write(jsonEncode(answer));

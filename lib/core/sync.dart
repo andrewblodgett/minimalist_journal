@@ -181,12 +181,21 @@ class _Response {
 /// The few GitHub REST calls sync needs. Works with a fine-grained personal access
 /// token limited to the one repository, with Contents: read and write.
 class GitHubRemote {
-  GitHubRemote(this.repo, this._token, {this.branch = 'main', Uri? api})
-    : api = api ?? Uri.parse('https://api.github.com');
+  GitHubRemote(
+    this.repo,
+    this._token, {
+    this.branch = 'main',
+    Uri? api,
+    this.patience = const Duration(seconds: 60),
+  }) : api = api ?? Uri.parse('https://api.github.com');
 
   final String repo;
   final String branch;
   final Uri api;
+
+  /// How long GitHub may be silent, before an answer or in the middle of one,
+  /// until it counts as [Offline].
+  final Duration patience;
   final String _token;
 
   late final HttpClient _client = HttpClient()
@@ -200,7 +209,7 @@ class GitHubRemote {
 
   Future<_Response> _send(String method, Uri url, {Object? json, bool authorized = true}) async {
     try {
-      final request = await _client.openUrl(method, url);
+      final request = await _client.openUrl(method, url).timeout(patience);
       request.followRedirects = false;
       if (authorized) {
         request.headers
@@ -214,11 +223,10 @@ class GitHubRemote {
         request.contentLength = body.length;
         request.add(body);
       }
-      final response = await request.close().timeout(const Duration(seconds: 60));
-      final bytes = await response.fold<BytesBuilder>(
-        BytesBuilder(copy: false),
-        (b, d) => b..add(d),
-      );
+      final response = await request.close().timeout(patience);
+      final bytes = await response
+          .timeout(patience)
+          .fold<BytesBuilder>(BytesBuilder(copy: false), (b, d) => b..add(d));
       return _Response(response.statusCode, bytes.takeBytes(), response.headers);
     } on SocketException {
       throw const Offline();
