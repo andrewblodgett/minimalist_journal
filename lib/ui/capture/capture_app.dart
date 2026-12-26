@@ -7,7 +7,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../../core/fonts.dart';
-import '../top_bar.dart';
 import '../typography.dart';
 import 'capture_session.dart';
 import 'phone_write_page.dart';

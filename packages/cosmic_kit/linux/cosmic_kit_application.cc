@@ -1,5 +1,7 @@
 #include "include/cosmic_kit/cosmic_kit_application.h"
 
+#include "window_size.h"
+
 #ifdef GDK_WINDOWING_WAYLAND
 #include <gdk/gdkwayland.h>
 #endif
@@ -50,7 +52,12 @@ static void on_activate(GApplication* application, gpointer data) {
   GtkWindow* window =
       GTK_WINDOW(gtk_application_window_new(GTK_APPLICATION(application)));
   gtk_window_set_title(window, app->window->title);
-  gtk_window_set_default_size(window, app->window->width, app->window->height);
+  if (app->window->data_folder != nullptr) {
+    window_size_remember(window, app->window->data_folder, app->window->width,
+                         app->window->height);
+  } else {
+    gtk_window_set_default_size(window, app->window->width, app->window->height);
+  }
   GdkGeometry smallest = {};
   smallest.min_width = app->window->min_width;
   smallest.min_height = app->window->min_height;

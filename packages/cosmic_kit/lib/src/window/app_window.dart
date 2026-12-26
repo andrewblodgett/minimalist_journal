@@ -71,9 +71,11 @@ class AppWindow extends ChangeNotifier {
   Future<void> startResize(ResizeEdge edge) => _call('startResize', edge.name);
   Future<void> minimize() => _call('minimize');
 
-  /// Brings the window forward, as far as the desktop allows: some Wayland
-  /// compositors only mark it as wanting attention.
-  Future<void> present() => _call('present');
+  /// Brings the window forward, as far as the desktop allows: a Wayland
+  /// compositor does so only given an [activationToken] (what a launch of the
+  /// app finds in XDG_ACTIVATION_TOKEN), and otherwise at most marks it as
+  /// wanting attention.
+  Future<void> present({String? activationToken}) => _call('present', activationToken);
   Future<void> toggleMaximize() => _call('toggleMaximize');
   Future<void> toggleFullscreen() => _call('toggleFullscreen');
   Future<void> close() => _call('close');

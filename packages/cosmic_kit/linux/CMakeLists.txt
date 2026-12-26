@@ -27,6 +27,7 @@ add_library(${PLUGIN_NAME} SHARED
   "cosmic_kit_plugin.cc"
   "frost.cc"
   "window_channel.cc"
+  "window_size.cc"
   "${PROTOCOL_DIR}/ext-background-effect-v1-protocol.c"
 )
 apply_standard_settings(${PLUGIN_NAME})

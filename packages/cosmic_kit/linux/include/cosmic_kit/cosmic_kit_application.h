@@ -12,6 +12,10 @@ typedef struct {
   const char* title;
   int width, height;
   int min_width, min_height;
+
+  // The app's folder in the user's data folder, for the window to open at the
+  // size it had last time. Null to open at `width` by `height` every time.
+  const char* data_folder;
 } CosmicKitWindow;
 
 // Opens `window` and runs the Flutter app in it: the whole of an app's main().

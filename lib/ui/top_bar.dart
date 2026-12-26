@@ -90,55 +90,6 @@ class TopBar extends StatelessWidget {
   }
 }
 
-/// A page's name in the bar, underlined while it is the page showing. It looks
-/// and is spaced as the menus in COSMIC's headers are. The phone's bar, which is
-/// no title bar, uses it too.
-class BarTab extends StatelessWidget {
-  const BarTab({
-    super.key,
-    required this.label,
-    required this.selected,
-    required this.enabled,
-    required this.onTap,
-  });
-
-  final String label;
-  final bool selected;
-  final bool enabled;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final look = Look.of(context);
-    final titleBarStyle = TitleBarStyle.maybeOf(context)?.control;
-    return Clickable(
-      onTap: enabled ? onTap : null,
-      builder: (context, hovered, focused) {
-        final style =
-            titleBarStyle ??
-            look.type.text.copyWith(
-              color: selected || hovered || focused ? look.colors.ink : look.colors.detail,
-            );
-        return Container(
-          height: look.titleBarHeight,
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: titleBarStyle != null && (hovered || focused) ? TitleBarStyle.highlight : null,
-            border: Border(
-              bottom: BorderSide(
-                color: selected && enabled ? look.colors.accent : const Color(0x00000000),
-                width: 1.5,
-              ),
-            ),
-          ),
-          child: Text(label, style: enabled ? style : style.copyWith(color: look.colors.faint)),
-        );
-      },
-    );
-  }
-}
-
 /// The middle of the bar: click it, or press Ctrl+P, to jump to an entry.
 class _CommandCenter extends StatelessWidget {
   const _CommandCenter({required this.app});

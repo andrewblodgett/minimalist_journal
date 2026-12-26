@@ -9,6 +9,7 @@ import 'package:flutter/widgets.dart';
 import '../desktop/desktop_theme_watcher.dart';
 import '../widgets/scrolling.dart';
 import '../window/app_window.dart';
+import '../window/cosmic_icon.dart';
 import '../window/window_frame.dart';
 import 'look.dart';
 import 'look_settings.dart';
@@ -23,6 +24,21 @@ class CosmicApp extends StatefulWidget {
     this.fontFallback,
     required this.child,
   });
+
+  /// Gives the window its glass, corners and buttons ahead of time. Awaited
+  /// before runApp, it has them from its first frame.
+  static Future<void> prepare({
+    required AppWindow window,
+    required DesktopThemeWatcher desktop,
+    required LookSettings settings,
+  }) async {
+    final icons = CosmicIcon.loadAll();
+    await window.connect();
+    final radius = desktop.theme.corners?.window;
+    if (radius != null) await window.setCornerRadius(radius);
+    await window.setBlur(settings.wantsGlass(desktop.theme, maximized: window.state.maximized));
+    await icons;
+  }
 
   final String title;
   final AppWindow window;

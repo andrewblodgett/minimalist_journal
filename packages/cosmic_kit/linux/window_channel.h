@@ -6,7 +6,8 @@
 //   startMove                      begin moving with the pointer that is down
 //   startResize(edge)              begin resizing; edge is "top", "bottomLeft"…
 //   minimize, toggleMaximize, toggleFullscreen
-//   present                        bring the window forward (a link arrived)
+//   present(token or null)         bring the window forward (the app was launched
+//                                  again), with that launch's activation token
 //   openUri(uri) -> bool           open in the desktop's app for it, focused
 //   setCornerRadius(double)        how round the corners are while floating
 //   setBlur(bool) -> bool          blur the background; answers whether it is on

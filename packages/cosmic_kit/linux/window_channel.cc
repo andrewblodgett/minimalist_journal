@@ -2,6 +2,10 @@
 
 #include <string.h>
 
+#ifdef GDK_WINDOWING_WAYLAND
+#include <gdk/gdkwayland.h>
+#endif
+
 #include "frost.h"
 
 // Rounded corners, in logical pixels, when the window floats (not maximized,
@@ -145,6 +149,21 @@ static gboolean on_delete(GtkWidget* widget, GdkEvent* event, gpointer data) {
   return TRUE;
 }
 
+// --- coming forward ---
+
+// A Wayland compositor gives a window focus only for something the user did.
+// `token` is its proof that they did: the launcher got it from the compositor
+// and gave it to the copy of the app it started, which handed it to this one.
+static void present(WindowChannel* self, const gchar* token) {
+#ifdef GDK_WINDOWING_WAYLAND
+  GdkDisplay* display = gtk_widget_get_display(GTK_WIDGET(self->window));
+  if (token != nullptr && GDK_IS_WAYLAND_DISPLAY(display)) {
+    gdk_wayland_display_set_startup_notification_id(display, token);
+  }
+#endif
+  gtk_window_present(self->window);
+}
+
 // --- opening links ---
 
 // Opens `uri` in the app the desktop has chosen for it (the browser, for a web
@@ -192,7 +211,8 @@ static FlMethodResponse* handle(WindowChannel* self, const gchar* method, FlValu
   } else if (strcmp(method, "minimize") == 0) {
     gtk_window_iconify(self->window);
   } else if (strcmp(method, "present") == 0) {
-    gtk_window_present(self->window);
+    gboolean has_token = args != nullptr && fl_value_get_type(args) == FL_VALUE_TYPE_STRING;
+    present(self, has_token ? fl_value_get_string(args) : nullptr);
   } else if (strcmp(method, "toggleMaximize") == 0) {
     if (self->state & GDK_WINDOW_STATE_MAXIMIZED) {
       gtk_window_unmaximize(self->window);
