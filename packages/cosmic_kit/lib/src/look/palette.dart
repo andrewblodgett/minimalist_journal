@@ -45,6 +45,11 @@ class Palette {
     required this.error,
     required this.warning,
     required this.success,
+    required this.accentHover,
+    required this.button,
+    required this.buttonHover,
+    required this.track,
+    required this.knob,
   });
 
   final String name;
@@ -56,7 +61,7 @@ class Palette {
   /// window has this the same as [ground] (see [hasPanels]).
   final Color panel;
 
-  /// Menus, tooltips and whatever else lies over the page.
+  /// Menus, tooltips and whatever else lies over the page; also cards on it.
   final Color raised;
 
   /// What you read or act on.
@@ -78,7 +83,7 @@ class Palette {
   /// Text and small icons in the accent color.
   final Color accentText;
 
-  /// Hairlines, borders, and the hover background of buttons.
+  /// Hairlines and borders.
   final Color rule;
 
   /// Search matches, and the selected row of a list.
@@ -87,6 +92,22 @@ class Palette {
   final Color error;
   final Color warning;
   final Color success;
+
+  /// [accent] under the pointer.
+  final Color accentHover;
+
+  /// A plain button's fill, see-through, and as it is under the pointer.
+  final Color button;
+  final Color buttonHover;
+
+  /// A switch that is off, a slider's unfilled part, a scrollbar.
+  final Color track;
+
+  /// The round part of a switch.
+  final Color knob;
+
+  /// Laid over a row of a list or menu under the pointer.
+  Color get hover => ink.withValues(alpha: 0.1);
 
   bool get isDark => ground.computeLuminance() < 0.2;
 
@@ -119,6 +140,11 @@ class Palette {
     error,
     warning,
     success,
+    accentHover,
+    button,
+    buttonHover,
+    track,
+    knob,
   ];
 
   @override
@@ -149,7 +175,7 @@ Palette cosmicPalette(
   final base = switch (surface) {
     Surface.window => colors.background,
     Surface.panel => colors.primary,
-    Surface.raised => colors.secondary,
+    Surface.raised => colors.component,
   };
   final worst = worstBackdrop(
     colors,
@@ -168,7 +194,7 @@ Palette cosmicPalette(
     name: cosmicPaletteName,
     ground: colors.background,
     panel: colors.primary,
-    raised: colors.secondary,
+    raised: colors.component,
     ink: colors.text,
     detail: text(mix(colors.text, base, 0.25), minimumContrast.detail),
     faint: text(mix(colors.text, base, 0.4), minimumContrast.faint),
@@ -180,6 +206,11 @@ Palette cosmicPalette(
     error: text(colors.destructive, minimumContrast.faint),
     warning: text(colors.warning, minimumContrast.faint),
     success: text(colors.success, minimumContrast.faint),
+    accentHover: colors.accentHover ?? mix(colors.accent, colors.background, 0.15),
+    button: colors.button ?? colors.text.withValues(alpha: 0.15),
+    buttonHover: colors.buttonHover ?? colors.text.withValues(alpha: 0.25),
+    track: colors.track ?? mix(colors.background, colors.text, 0.45),
+    knob: colors.knob ?? colors.background,
   );
 }
 
@@ -198,6 +229,6 @@ Color worstBackdrop(
   return switch (surface) {
     Surface.window => window,
     Surface.panel => Color.alphaBlend(colors.primary.withValues(alpha: panelOpacity), window),
-    Surface.raised => colors.secondary,
+    Surface.raised => colors.component,
   };
 }

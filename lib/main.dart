@@ -44,6 +44,11 @@ Future<void> _startComputer(String bundledPrompts) async {
     meaning: MeaningSearch(journal, modelFolder: MeaningSearch.bundledFolder()),
     userFonts: await loadUserFonts(places.userFonts),
   );
+  await CosmicApp.prepare(
+    window: app.window,
+    desktop: app.desktop,
+    settings: journal.settings.look,
+  );
   runApp(JournalApp(app: app));
   await app.start();
 }

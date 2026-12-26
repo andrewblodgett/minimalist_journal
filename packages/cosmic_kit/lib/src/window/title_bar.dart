@@ -2,12 +2,11 @@
 /// its empty parts to move the window, double-click them to maximize.
 library;
 
-import 'dart:math' as math;
-
 import 'package:flutter/widgets.dart';
 
 import '../look/contrast.dart';
 import '../look/look.dart';
+import '../widgets/buttons.dart';
 import '../widgets/clickable.dart';
 import '../widgets/text.dart';
 import 'app_window.dart';
@@ -32,10 +31,6 @@ class TitleBarStyle {
 
   /// The size of the text in COSMIC's headers.
   static const _cosmicSize = 14.0;
-
-  /// Under the pointer or keyboard focus: COSMIC's middle gray, a fifth opaque,
-  /// which shows on light and dark alike.
-  static const highlight = Color(0x33636363);
 
   /// Menus, tabs and buttons.
   final TextStyle control;
@@ -164,7 +159,7 @@ class BarTab extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 12),
           alignment: Alignment.center,
           decoration: BoxDecoration(
-            color: titleBarStyle != null && (hovered || focused) ? TitleBarStyle.highlight : null,
+            color: titleBarStyle != null && (hovered || focused) ? textButtonHover : null,
             border: Border(
               bottom: BorderSide(
                 color: selected && enabled ? look.colors.accent : const Color(0x00000000),
@@ -205,54 +200,23 @@ class WindowButtons extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             spacing: Look.of(context).density.extraSmall,
             children: [
-              _WindowButton(
+              IconButton(
                 CosmicIcon.minimize,
-                color,
+                color: color,
                 onTap: window.minimize,
                 tooltip: 'Minimize',
               ),
-              _WindowButton(
+              IconButton(
                 maximized ? CosmicIcon.restore : CosmicIcon.maximize,
-                color,
+                color: color,
                 onTap: window.toggleMaximize,
                 tooltip: maximized ? 'Restore' : 'Maximize',
               ),
-              _WindowButton(CosmicIcon.close, color, onTap: onClose, tooltip: 'Close'),
+              IconButton(CosmicIcon.close, color: color, onTap: onClose, tooltip: 'Close'),
             ],
           ),
         );
       },
-    );
-  }
-}
-
-class _WindowButton extends StatelessWidget {
-  const _WindowButton(this.icon, this.color, {required this.onTap, required this.tooltip});
-
-  final CosmicIcon icon;
-  final Color color;
-  final VoidCallback onTap;
-  final String tooltip;
-
-  static const _width = 32.0;
-
-  @override
-  Widget build(BuildContext context) {
-    // As round as COSMIC's roundness setting makes it, up to a circle.
-    final radius = math.min(Look.of(context).corners.button, _width / 2);
-    return Clickable(
-      onTap: onTap,
-      tooltip: tooltip,
-      builder: (context, hovered, focused) => Container(
-        width: _width,
-        height: _width,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(radius),
-          color: hovered || focused ? TitleBarStyle.highlight : null,
-        ),
-        child: CosmicIconView(icon, color: color),
-      ),
     );
   }
 }

@@ -10,10 +10,23 @@ void main() {
     final colors = darkTheme.colors!;
     expect(colors.background, const Color(0xFF0F0F0F));
     expect(colors.primary, const Color(0xFF1B1B1B));
-    expect(colors.secondary, const Color(0xFF272727));
+    expect(colors.component, const Color(0xFF222222));
     expect(colors.text, const Color(0xFFFFFFFF));
     expect(colors.accent, const Color(0xFFC5412E));
-    expect(colors.onAccent, const Color(0xFF000000));
+    expect(colors.onAccent, const Color(0xFFFFFFFF));
+  });
+
+  test("controls have COSMIC's own colors, or ones worked out where it says none", () {
+    final colors = darkTheme.colors!;
+    expect(colors.button, const Color(0x409E9E9E));
+    expect(colors.accentHover, const Color(0xFFB14839));
+    expect((colors.track, colors.knob), (const Color(0xFF808080), const Color(0xFF161616)));
+
+    final older = darkThemeWith({'button': null, 'accent_button': null, 'palette': null}).colors!;
+    expect(older.onAccent, const Color(0xFF000000));
+    final palette = cosmicPalette(older, surface: Surface.window);
+    expect(palette.button.a, inExclusiveRange(0, 1));
+    expect(palette.track, isNot(palette.ground));
   });
 
   test("glass is as solid as COSMIC's own windows and panels", () {

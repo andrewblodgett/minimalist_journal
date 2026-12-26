@@ -546,7 +546,7 @@ class CheatSheet extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        CapsText(group.title, style: look.type.caps),
+                        SectionTitle(group.title, style: look.type.heading),
                         const SizedBox(height: 6),
                         for (final command in listed.where((c) => c.group == group))
                           Padding(

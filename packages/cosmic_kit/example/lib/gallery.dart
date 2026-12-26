@@ -48,8 +48,7 @@ class _GalleryState extends State<Gallery> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const _Section('Look'),
-                        LookChoices(
+                        LookSection(
                           settings: _settings,
                           desktop: widget.desktop.theme,
                           onChanged: (settings) => setState(() => _settings = settings),
@@ -80,7 +79,7 @@ class _Section extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) =>
-      Padding(padding: const EdgeInsets.only(top: 24, bottom: 8), child: CapsText(title));
+      Padding(padding: const EdgeInsets.only(top: 24, bottom: 8), child: SectionTitle(title));
 }
 
 /// What is drawn straight on the glass, where gray text gives way to ink if it
@@ -110,7 +109,7 @@ class _OnTheWindowState extends State<_OnTheWindow> {
         crossAxisAlignment: CrossAxisAlignment.start,
         spacing: look.density.small,
         children: [
-          const CapsText('On the window'),
+          const SectionTitle('On the window'),
           Text('Ink', style: look.type.text),
           Text('Detail', style: TextStyle(color: look.colors.detail)),
           Text('Faint', style: TextStyle(color: look.colors.faint)),
@@ -180,8 +179,9 @@ class _ControlsState extends State<_Controls> {
     crossAxisAlignment: CrossAxisAlignment.start,
     spacing: Look.of(context).density.small,
     children: [
-      Row(
+      Wrap(
         spacing: 10,
+        runSpacing: 6,
         children: [
           Button('Main action', kind: ButtonKind.primary, onTap: () {}),
           HoverTip(
@@ -189,6 +189,7 @@ class _ControlsState extends State<_Controls> {
             child: Button('Another', onTap: () {}),
           ),
           const Button('Not now', onTap: null),
+          Button('Only words', kind: ButtonKind.text, onTap: () {}),
         ],
       ),
       ConfirmLink('Delete', confirm: 'Click again to delete', onConfirmed: () {}),
@@ -222,7 +223,11 @@ class _RaisedSample extends StatelessWidget {
   Widget build(BuildContext context) => MenuPanel(
     highlighted: 0,
     groups: [
-      [MenuItem('Highlighted', () {}), MenuItem('A choice', () {})],
+      [
+        MenuItem('Highlighted', () {}, detail: 'Ctrl+H'),
+        MenuItem('Chosen', () {}, checked: true),
+        MenuItem('Not chosen', () {}, checked: false),
+      ],
       [const MenuItem('Not available', null)],
     ],
   );

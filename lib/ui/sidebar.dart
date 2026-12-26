@@ -91,7 +91,7 @@ class _UnlockPanelState extends State<_UnlockPanel> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const CapsText('Entries'),
+          const SectionTitle('Entries'),
           const SizedBox(height: 12),
           Text(
             'Your entries are locked. Writing works without the passphrase; reading '
@@ -173,7 +173,7 @@ class _HeadingRow extends _Row {
   final String title;
 
   @override
-  double heightIn(Look look) => _above + _Row.lineOf(look.type.caps) + 6;
+  double heightIn(Look look) => _above + _Row.lineOf(look.type.heading) + 6;
 
   static const _above = 16.0;
 }
@@ -581,7 +581,7 @@ class _EntryListState extends State<_EntryList> {
       itemBuilder: (context, index) => switch (_rows[index]) {
         _HeadingRow(:final title) => Padding(
           padding: const EdgeInsets.fromLTRB(16, _HeadingRow._above, 16, 0),
-          child: CapsText(title, style: look.type.caps),
+          child: SectionTitle(title, style: look.type.heading),
         ),
         _EntryRow(:final entry, :final passageStart) => _EntryTile(
           entry: entry,

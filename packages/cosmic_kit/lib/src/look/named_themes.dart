@@ -52,6 +52,11 @@ class NamedTheme {
       error: _readable(error),
       warning: _readable(const Color(0xFFD9962B)),
       success: _readable(const Color(0xFF5DA34A)),
+      accentHover: mix(accentColor, ground, 0.15),
+      button: ink.withValues(alpha: 0.12),
+      buttonHover: ink.withValues(alpha: 0.2),
+      track: mix(ground, ink, 0.4),
+      knob: ground,
     );
   }
 

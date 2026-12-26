@@ -4,11 +4,12 @@ library;
 import 'package:flutter/widgets.dart';
 
 import '../look/look.dart';
+import '../window/cosmic_icon.dart';
+import 'buttons.dart';
 import 'clickable.dart';
-import 'text.dart';
 
-/// One of a few words to choose from, all in view: the chosen one in ink,
-/// underlined in the accent; the others in detail until hovered.
+/// One of a few words to choose from, all in view: the chosen one in the
+/// accent color on a gray pill, as in COSMIC's segmented buttons.
 class Choices<T> extends StatelessWidget {
   const Choices({
     super.key,
@@ -18,6 +19,7 @@ class Choices<T> extends StatelessWidget {
     this.onClear,
     this.style,
     this.styleOf,
+    this.alignment = WrapAlignment.start,
   });
 
   final List<(T, String)> options;
@@ -35,43 +37,45 @@ class Choices<T> extends StatelessWidget {
   /// accent in that color).
   final TextStyle Function(T)? styleOf;
 
+  /// Where the words are in the width given.
+  final WrapAlignment alignment;
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => Wrap(
+    alignment: alignment,
+    spacing: 2,
+    runSpacing: 2,
+    children: [for (final (value, name) in options) _option(context, value, name)],
+  );
+
+  Widget _option(BuildContext context, T value, String name) {
     final look = Look.of(context);
-    final base = style ?? look.type.text;
-    return Wrap(
-      spacing: 14,
-      runSpacing: 4,
-      children: [
-        for (final (value, name) in options)
-          if (value == chosen)
-            _clearable(
-              Text(
-                name,
-                style: base
-                    .merge(styleOf?.call(value))
-                    .copyWith(
-                      color: styleOf?.call(value).color ?? look.colors.ink,
-                      decoration: TextDecoration.underline,
-                      decorationColor: look.colors.accent,
-                      decorationThickness: 2,
-                    ),
-              ),
-            )
-          else
-            TextLink(
-              name,
-              style: base
-                  .merge(styleOf?.call(value))
-                  .copyWith(color: styleOf?.call(value).color ?? look.colors.detail),
-              onTap: () => onChoose(value),
-            ),
-      ],
+    final colors = look.colors;
+    final isChosen = value == chosen;
+    final own = styleOf?.call(value);
+    return Clickable(
+      onTap: isChosen ? onClear : () => onChoose(value),
+      builder: (context, hovered, focused) => Container(
+        constraints: BoxConstraints(minHeight: look.controlHeight),
+        padding: const EdgeInsets.symmetric(horizontal: 9),
+        decoration: BoxDecoration(
+          color: isChosen ? colors.button : (hovered ? textButtonHover : null),
+          borderRadius: BorderRadius.circular(look.corners.button),
+          border: Border.all(color: focused ? colors.accentText : clear),
+        ),
+        child: Center(
+          widthFactor: 1,
+          heightFactor: 1,
+          child: Text(
+            name,
+            style: (style ?? look.type.text)
+                .merge(own)
+                .copyWith(color: own?.color ?? (isChosen ? colors.accentText : colors.ink)),
+          ),
+        ),
+      ),
     );
   }
-
-  Widget _clearable(Widget word) =>
-      onClear == null ? word : Clickable(onTap: onClear, builder: (context, _, _) => word);
 }
 
 /// An on/off switch, with its label (if any) to the left.
@@ -82,13 +86,16 @@ class Toggle extends StatelessWidget {
   final bool value;
   final ValueChanged<bool>? onChanged;
 
-  static const _height = 18.0, _width = 32.0, _padding = 2.0;
+  static const _height = 24.0, _width = 48.0, _margin = 2.0;
+  static const _knob = _height - 2 * _margin;
+  static const _slide = Duration(milliseconds: 200);
 
   @override
   Widget build(BuildContext context) {
     final look = Look.of(context);
     final colors = look.colors;
     final label = this.label;
+    final radius = look.corners.button.clamp(0.0, _height / 2);
     return Clickable(
       onTap: onChanged == null ? null : () => onChanged!(!value),
       builder: (context, hovered, focused) => Row(
@@ -98,23 +105,31 @@ class Toggle extends StatelessWidget {
             Flexible(child: Text(label, style: look.type.text)),
             const SizedBox(width: 12),
           ],
-          AnimatedContainer(
-            duration: const Duration(milliseconds: 140),
-            width: _width,
-            height: _height,
-            padding: const EdgeInsets.all(_padding),
-            alignment: value ? Alignment.centerRight : Alignment.centerLeft,
-            decoration: BoxDecoration(
-              color: value ? colors.accent : colors.rule,
-              borderRadius: BorderRadius.circular(_height / 2),
-              border: focused ? Border.all(color: colors.ink) : null,
-            ),
-            child: AspectRatio(
-              aspectRatio: 1,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: value ? colors.onAccent : colors.detail,
-                  shape: BoxShape.circle,
+          Opacity(
+            opacity: onChanged == null ? 0.5 : 1,
+            child: AnimatedContainer(
+              duration: _slide,
+              width: _width,
+              height: _height,
+              padding: const EdgeInsets.all(_margin),
+              alignment: value ? Alignment.centerRight : Alignment.centerLeft,
+              decoration: BoxDecoration(
+                color: value ? colors.accent : colors.track,
+                borderRadius: BorderRadius.circular(radius),
+              ),
+              // Drawn over the switch, so that it does not push the knob in.
+              foregroundDecoration: BoxDecoration(
+                color: hovered ? colors.hover : null,
+                borderRadius: BorderRadius.circular(radius),
+                border: focused ? Border.all(color: colors.ink) : null,
+              ),
+              child: SizedBox.square(
+                dimension: _knob,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: colors.knob,
+                    borderRadius: BorderRadius.circular((radius - _margin).clamp(0, _knob / 2)),
+                  ),
                 ),
               ),
             ),
@@ -147,38 +162,31 @@ class Stepper extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final look = Look.of(context);
-    Widget sign(String text, num to) => Clickable(
+    Widget button(CosmicIcon icon, String tooltip, num to) => IconButton(
+      icon,
+      tooltip: tooltip,
       onTap: to < min || to > max ? null : () => onChanged(to),
-      builder: (context, hovered, focused) => Container(
-        width: 26,
-        height: 26,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: hovered ? look.colors.rule : null,
-          borderRadius: BorderRadius.circular(look.corners.field),
-        ),
-        child: Text(
-          text,
-          style: look.type.text.copyWith(
-            color: to < min || to > max ? look.colors.faint : look.colors.ink,
-          ),
-        ),
-      ),
     );
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        sign('−', _round(value - step)),
-        SizedBox(
-          width: 56,
-          child: Text(
-            format?.call(value) ?? '$value',
-            textAlign: TextAlign.center,
-            style: look.type.figure,
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: look.colors.button,
+        borderRadius: BorderRadius.circular(look.corners.button),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          button(CosmicIcon.less, 'Less', _round(value - step)),
+          ConstrainedBox(
+            constraints: const BoxConstraints(minWidth: 48),
+            child: Text(
+              format?.call(value) ?? '$value',
+              textAlign: TextAlign.center,
+              style: look.type.figure,
+            ),
           ),
-        ),
-        sign('+', _round(value + step)),
-      ],
+          button(CosmicIcon.more, 'More', _round(value + step)),
+        ],
+      ),
     );
   }
 

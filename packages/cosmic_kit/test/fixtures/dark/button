@@ -1,0 +1,6 @@
+(
+    base: "#9E9E9E40",
+    hover: "#63636366",
+    pressed: "#2B2B2B9F",
+    on: "#FFFFFFFF",
+)

@@ -174,7 +174,7 @@ class _Section extends StatelessWidget {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        CapsText(title),
+        SectionTitle(title),
         const SizedBox(height: 8),
         const Hairline(),
         const SizedBox(height: 18),
@@ -296,7 +296,7 @@ class _Figure extends StatelessWidget {
         children: [
           Text(value, style: JournalType.of(context).figureLarge),
           const SizedBox(height: 2),
-          CapsText(label),
+          Text(label, style: Look.of(context).type.small),
         ],
       ),
     );

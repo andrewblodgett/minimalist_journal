@@ -70,93 +70,13 @@ class SettingsPage extends StatelessWidget {
 
 // --- layout ---
 
-class _Section extends StatelessWidget {
-  const _Section(this.title, this.children);
-
-  final String title;
-  final List<Widget> children;
-
-  @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      const SizedBox(height: 44),
-      CapsText(title),
-      const SizedBox(height: 8),
-      const Hairline(),
-      const SizedBox(height: 6),
-      ...children,
-    ],
-  );
-}
-
-/// A setting: its name and a line about it, with the control to the right, or
-/// underneath when [below] (for wide controls).
-class _Row extends StatelessWidget {
-  const _Row(this.label, {this.about, required this.control, this.below = false});
-
-  final String label;
-  final String? about;
-  final Widget control;
-  final bool below;
-
-  @override
-  Widget build(BuildContext context) {
-    final look = Look.of(context);
-    final words = Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(label, style: look.type.text),
-        if (about != null) ...[const SizedBox(height: 2), Text(about!, style: look.type.small)],
-      ],
-    );
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 10),
-      child: below
-          ? Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [words, const SizedBox(height: 10), control],
-            )
-          : Row(
-              children: [
-                Expanded(child: words),
-                const SizedBox(width: 24),
-                control,
-              ],
-            ),
-    );
-  }
-}
-
-/// A line of explanation, or the result of an action.
-class _Note extends StatelessWidget {
-  const _Note(this.text, {this.strong = false});
-
-  final String text;
-
-  /// In ink rather than the detail color: errors and results.
-  final bool strong;
-
-  @override
-  Widget build(BuildContext context) {
-    final look = Look.of(context);
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
-      child: Text(text, style: look.type.small.copyWith(color: strong ? look.colors.ink : null)),
-    );
-  }
-}
-
 class _Buttons extends StatelessWidget {
   const _Buttons(this.children);
 
   final List<Widget> children;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 6),
-    child: Wrap(spacing: 8, runSpacing: 8, children: children),
-  );
+  Widget build(BuildContext context) => Wrap(spacing: 8, runSpacing: 8, children: children);
 }
 
 // --- appearance ---
@@ -170,48 +90,52 @@ class _Writing extends StatelessWidget {
   Widget build(BuildContext context) {
     final settings = journal.settings;
     void change(Settings changed) => journal.changeSettings(changed);
-    return _Section('Writing', [
-      _Row(
-        'Spelling',
-        about:
-            'Fix plain slips as you type (Backspace puts the word back) and underline '
-            'words that look wrong. Ctrl+. lists fixes.',
-        control: Toggle(
-          value: settings.checkSpelling,
-          onChanged: (on) => change(settings.copyWith(checkSpelling: on)),
+    return SettingSection(
+      'Writing',
+      children: [
+        SettingRow(
+          label: 'Spelling',
+          note:
+              'Fix plain slips as you type (Backspace puts the word back) and underline '
+              'words that look wrong. Ctrl+. lists fixes.',
+          child: Toggle(
+            value: settings.checkSpelling,
+            onChanged: (on) => change(settings.copyWith(checkSpelling: on)),
+          ),
         ),
-      ),
-      _Row(
-        'Suggestions',
-        about:
-            'Show the likely rest of a word, or a phrase you often write, after the caret. '
-            'Tab takes it.',
-        control: Toggle(
-          value: settings.suggestWords,
-          onChanged: (on) => change(settings.copyWith(suggestWords: on)),
+        SettingRow(
+          label: 'Suggestions',
+          note:
+              'Show the likely rest of a word, or a phrase you often write, after the caret. '
+              'Tab takes it.',
+          child: Toggle(
+            value: settings.suggestWords,
+            onChanged: (on) => change(settings.copyWith(suggestWords: on)),
+          ),
         ),
-      ),
-      _Row(
-        'Fade the top bar',
-        about: 'While you type, as the sidebar and word count do. Moving the mouse brings it back.',
-        control: Toggle(
-          value: settings.fadeTopBar,
-          onChanged: (on) => change(settings.copyWith(fadeTopBar: on)),
+        SettingRow(
+          label: 'Fade the top bar',
+          note:
+              'While you type, as the sidebar and word count do. Moving the mouse brings it back.',
+          child: Toggle(
+            value: settings.fadeTopBar,
+            onChanged: (on) => change(settings.copyWith(fadeTopBar: on)),
+          ),
         ),
-      ),
-      _Row(
-        'Typewriter scrolling',
-        about: 'Keep the line you are typing at one height, and scroll the text up past it.',
-        control: Toggle(
-          value: settings.typewriter,
-          onChanged: (on) => change(settings.copyWith(typewriter: on)),
+        SettingRow(
+          label: 'Typewriter scrolling',
+          note: 'Keep the line you are typing at one height, and scroll the text up past it.',
+          child: Toggle(
+            value: settings.typewriter,
+            onChanged: (on) => change(settings.copyWith(typewriter: on)),
+          ),
         ),
-      ),
-      const _Note(
-        'Spelling and suggestions learn from your entries while the journal is unlocked, '
-        'here on this computer. Nothing you write is sent anywhere to be checked.',
-      ),
-    ]);
+        const SettingNote(
+          'Spelling and suggestions learn from your entries while the journal is unlocked, '
+          'here on this computer. Nothing you write is sent anywhere to be checked.',
+        ),
+      ],
+    );
   }
 }
 
@@ -226,24 +150,27 @@ class _Search extends StatelessWidget {
     builder: (context, _) {
       final journal = meaning.journal;
       final settings = journal.settings;
-      return _Section('Search', [
-        _Row(
-          'Search by meaning',
-          about:
-              'Beside entries with the words you search for, list entries close to them in '
-              'meaning, so "tired of work" can find a day you wrote "the job is wearing me down".',
-          control: Toggle(
-            value: settings.searchByMeaning,
-            onChanged: meaning.installed
-                ? (on) => journal.changeSettings(settings.copyWith(searchByMeaning: on))
-                : null,
+      return SettingSection(
+        'Search',
+        children: [
+          SettingRow(
+            label: 'Search by meaning',
+            note:
+                'Beside entries with the words you search for, list entries close to them in '
+                'meaning, so "tired of work" can find a day you wrote "the job is wearing me down".',
+            child: Toggle(
+              value: settings.searchByMeaning,
+              onChanged: meaning.installed
+                  ? (on) => journal.changeSettings(settings.copyWith(searchByMeaning: on))
+                  : null,
+            ),
           ),
-        ),
-        _Note(
-          '${meaning.status} A small language model reads each entry here on this computer; '
-          'what it learns is kept encrypted with the journal.',
-        ),
-      ]);
+          SettingNote(
+            '${meaning.status} A small language model reads each entry here on this computer; '
+            'what it learns is kept encrypted with the journal.',
+          ),
+        ],
+      );
     },
   );
 }
@@ -256,15 +183,13 @@ class _Look extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final journal = app.journal;
-    return _Section('Look', [
-      LookChoices(
-        settings: journal.settings.look,
-        desktop: app.desktop.theme,
-        fonts: [...fontChoices[FontRole.interface]!, ...app.userFonts],
-        onChanged: (look) => journal.changeSettings(journal.settings.copyWith(look: look)),
-      ),
-      const _Note('Ctrl+K Ctrl+T previews each theme as you move through them.'),
-    ]);
+    return LookSection(
+      settings: journal.settings.look,
+      desktop: app.desktop.theme,
+      fonts: [...fontChoices[FontRole.interface]!, ...app.userFonts],
+      onChanged: (look) => journal.changeSettings(journal.settings.copyWith(look: look)),
+      more: const [SettingNote('Ctrl+K Ctrl+T previews each theme as you move through them.')],
+    );
   }
 }
 
@@ -287,63 +212,66 @@ class _Text extends StatelessWidget {
       styleOf: (family) =>
           TextStyle(fontFamily: family, fontFamilyFallback: extendedFamilies(family)),
     );
-    return _Section('Text', [
-      _Row(
-        'Writing',
-        about: 'Entries, their dates, and page headings.',
-        below: true,
-        control: fonts(
-          FontRole.text,
-          settings.textFont,
-          (family) => change(settings.copyWith(textFont: family)),
+    return SettingSection(
+      'Text',
+      children: [
+        SettingRow(
+          label: 'Writing',
+          note: 'Entries, their dates, and page headings.',
+          below: true,
+          child: fonts(
+            FontRole.text,
+            settings.textFont,
+            (family) => change(settings.copyWith(textFont: family)),
+          ),
         ),
-      ),
-      _Row(
-        'Figures',
-        about: 'Numbers that line up in columns: counts, times, keys.',
-        below: true,
-        control: fonts(
-          FontRole.figures,
-          settings.figuresFont,
-          (family) => change(settings.copyWith(figuresFont: family)),
+        SettingRow(
+          label: 'Figures',
+          note: 'Numbers that line up in columns: counts, times, keys.',
+          below: true,
+          child: fonts(
+            FontRole.figures,
+            settings.figuresFont,
+            (family) => change(settings.copyWith(figuresFont: family)),
+          ),
         ),
-      ),
-      _Row(
-        'Text size',
-        about: 'Ctrl+= and Ctrl+- change it from anywhere.',
-        control: Stepper(
-          value: settings.textSize,
-          step: 1,
-          min: ranges['text_size']!.$1,
-          max: ranges['text_size']!.$2,
-          onChanged: (size) => change(settings.copyWith(textSize: size.round())),
+        SettingRow(
+          label: 'Text size',
+          note: 'Ctrl+= and Ctrl+- change it from anywhere.',
+          child: Stepper(
+            value: settings.textSize,
+            step: 1,
+            min: ranges['text_size']!.$1,
+            max: ranges['text_size']!.$2,
+            onChanged: (size) => change(settings.copyWith(textSize: size.round())),
+          ),
         ),
-      ),
-      _Row(
-        'Line height',
-        control: Stepper(
-          value: settings.lineHeight,
-          step: 0.05,
-          min: ranges['line_height']!.$1,
-          max: ranges['line_height']!.$2,
-          format: (n) => n.toStringAsFixed(2),
-          onChanged: (height) => change(settings.copyWith(lineHeight: height.toDouble())),
+        SettingRow(
+          label: 'Line height',
+          child: Stepper(
+            value: settings.lineHeight,
+            step: 0.05,
+            min: ranges['line_height']!.$1,
+            max: ranges['line_height']!.$2,
+            format: (n) => n.toStringAsFixed(2),
+            onChanged: (height) => change(settings.copyWith(lineHeight: height.toDouble())),
+          ),
         ),
-      ),
-      _Row(
-        'Column width',
-        about:
-            'Characters per line of entry text, shared by Numbers and Settings. '
-            "Or drag the column's right edge.",
-        control: Stepper(
-          value: settings.columnWidth,
-          step: 5,
-          min: ranges['column_width']!.$1,
-          max: ranges['column_width']!.$2,
-          onChanged: (width) => change(settings.copyWith(columnWidth: width.round())),
+        SettingRow(
+          label: 'Column width',
+          note:
+              'Characters per line of entry text, shared by Numbers and Settings. '
+              "Or drag the column's right edge.",
+          child: Stepper(
+            value: settings.columnWidth,
+            step: 5,
+            min: ranges['column_width']!.$1,
+            max: ranges['column_width']!.$2,
+            onChanged: (width) => change(settings.copyWith(columnWidth: width.round())),
+          ),
         ),
-      ),
-    ]);
+      ],
+    );
   }
 }
 
@@ -395,53 +323,55 @@ class _TrackersState extends State<_Trackers> {
 
   @override
   Widget build(BuildContext context) {
-    final look = Look.of(context);
     if (journal.isLocked) {
-      return const _Section('Trackers', [
-        _Note('The tracker form is encrypted. Unlock the journal to change it.'),
-      ]);
+      return const SettingSection(
+        'Trackers',
+        children: [SettingNote('The tracker form is encrypted. Unlock the journal to change it.')],
+      );
     }
     final fields = journal.form.fields;
-    return _Section('Trackers', [
-      const _Note(
-        'Questions shown under each new entry: a checkbox, a scale, a number, a short '
-        'answer, or a choice. Archiving a field hides it from new entries and keeps '
-        'its old answers.',
-      ),
-      for (final (index, field) in fields.indexed)
-        _FieldEditor(
-          key: ValueKey(field.id),
-          field: field,
-          first: index == 0,
-          last: index == fields.length - 1,
-          onChanged: _replace,
-          onMove: (by) => _move(field, by),
+    return SettingSection(
+      'Trackers',
+      children: [
+        const SettingNote(
+          'Questions shown under each new entry: a checkbox, a scale, a number, a short '
+          'answer, or a choice. Archiving a field hides it from new entries and keeps '
+          'its old answers.',
         ),
-      const SizedBox(height: 14),
-      Row(
-        children: [
-          Expanded(
-            child: BoxedField(
-              controller: _newLabel,
-              hint: 'A new question, such as “Slept well”',
-              onSubmitted: (_) => _add(),
-            ),
+        for (final (index, field) in fields.indexed)
+          _FieldEditor(
+            key: ValueKey(field.id),
+            field: field,
+            first: index == 0,
+            last: index == fields.length - 1,
+            onChanged: _replace,
+            onMove: (by) => _move(field, by),
           ),
-          const SizedBox(width: 8),
-          Button('Add', onTap: _add),
-        ],
-      ),
-      const SizedBox(height: 8),
-      Choices<FieldKind>(
-        options: [for (final kind in FieldKind.values) (kind, kind.label)],
-        chosen: _newKind,
-        onChoose: (kind) => setState(() => _newKind = kind),
-      ),
-      if (fields.isEmpty) ...[
-        const SizedBox(height: 4),
-        Text('No questions yet.', style: look.type.small),
+        SettingGroup(
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: BoxedField(
+                    controller: _newLabel,
+                    hint: 'A new question, such as “Slept well”',
+                    onSubmitted: (_) => _add(),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Button('Add', onTap: _add),
+              ],
+            ),
+            Choices<FieldKind>(
+              options: [for (final kind in FieldKind.values) (kind, kind.label)],
+              chosen: _newKind,
+              onChoose: (kind) => setState(() => _newKind = kind),
+            ),
+            if (fields.isEmpty) const SettingNote('No questions yet.'),
+          ],
+        ),
       ],
-    ]);
+    );
   }
 }
 
@@ -485,39 +415,36 @@ class _FieldEditorState extends State<_FieldEditor> {
     final look = Look.of(context);
     final field = widget.field;
     final faded = field.archived ? 0.55 : 1.0;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 8),
-      child: Opacity(
-        opacity: faded,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: BoxedField(
-                    controller: _label,
-                    onChanged: (text) {
-                      if (text.trim().isNotEmpty) _change(field.copyWith(label: text.trim()));
-                    },
-                  ),
+    return Opacity(
+      opacity: faded,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: BoxedField(
+                  controller: _label,
+                  onChanged: (text) {
+                    if (text.trim().isNotEmpty) _change(field.copyWith(label: text.trim()));
+                  },
                 ),
-                const SizedBox(width: 12),
-                SizedBox(width: 80, child: Text(field.kind.label, style: look.type.small)),
-                TextLink('↑', onTap: widget.first ? null : () => widget.onMove(-1)),
-                const SizedBox(width: 6),
-                TextLink('↓', onTap: widget.last ? null : () => widget.onMove(1)),
-                const SizedBox(width: 12),
-                TextLink(
-                  field.archived ? 'Restore' : 'Archive',
-                  onTap: () => _change(field.copyWith(archived: !field.archived)),
-                  style: look.type.small,
-                ),
-              ],
-            ),
-            ..._details(look, field),
-          ],
-        ),
+              ),
+              const SizedBox(width: 12),
+              SizedBox(width: 80, child: Text(field.kind.label, style: look.type.small)),
+              TextLink('↑', onTap: widget.first ? null : () => widget.onMove(-1)),
+              const SizedBox(width: 6),
+              TextLink('↓', onTap: widget.last ? null : () => widget.onMove(1)),
+              const SizedBox(width: 12),
+              TextLink(
+                field.archived ? 'Restore' : 'Archive',
+                onTap: () => _change(field.copyWith(archived: !field.archived)),
+                style: look.type.small,
+              ),
+            ],
+          ),
+          ..._details(look, field),
+        ],
       ),
     );
   }
@@ -526,6 +453,7 @@ class _FieldEditorState extends State<_FieldEditor> {
     FieldKind.scale => [
       const SizedBox(height: 6),
       Row(
+        spacing: 8,
         children: [
           Text('From', style: look.type.small),
           Stepper(
@@ -646,80 +574,86 @@ class _HomeState extends State<_Home> {
   @override
   Widget build(BuildContext context) {
     final home = journal.config.home;
-    return _Section('Home', [
-      const _Note(
-        'Entries are stamped with where you write them. When this computer cannot tell, '
-        'they get this spot instead. It stays on this computer and is never synced. '
-        'Changing it never changes entries already written.',
-      ),
-      _Row(
-        home == null ? 'Not set' : coordinatesLabel(home),
-        control: home == null
-            ? const SizedBox.shrink()
-            : TextLink('Forget', onTap: () => journal.setHome(null)),
-      ),
-      Row(
-        children: [
-          Expanded(
-            child: BoxedField(
-              controller: _spot,
-              hint: 'latitude, longitude',
-              onSubmitted: (_) => _saveHome(),
+    return SettingSection(
+      'Home',
+      children: [
+        const SettingNote(
+          'Entries are stamped with where you write them. When this computer cannot tell, '
+          'they get this spot instead. It stays on this computer and is never synced. '
+          'Changing it never changes entries already written.',
+        ),
+        SettingRow(
+          label: home == null ? 'Not set' : coordinatesLabel(home),
+          child: home == null
+              ? const SizedBox.shrink()
+              : TextLink('Forget', onTap: () => journal.setHome(null)),
+        ),
+        SettingGroup(
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: BoxedField(
+                    controller: _spot,
+                    hint: 'latitude, longitude',
+                    onSubmitted: (_) => _saveHome(),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Button('Set home', onTap: _saveHome),
+                const SizedBox(width: 8),
+                Button('Use where I am', onTap: _useHere),
+              ],
+            ),
+            if (_note != null) SettingNote(_note!, isResult: true),
+          ],
+        ),
+        SettingGroup(
+          children: [
+            MapView(
+              height: 300,
+              marker: home == null ? null : project(home.lat, home.lon),
+              onPick: (spot) {
+                journal.setHome(Location(lat: spot.lat, lon: spot.lon, source: Location.manual));
+                setState(() => _note = null);
+              },
+            ),
+            const SettingNote('Or click the map to put home there.'),
+          ],
+        ),
+        if (!journal.isLocked)
+          SettingRow(
+            label: 'Move home-stamped entries',
+            note:
+                'If you moved and home was not updated for a while, give those days the '
+                'right spot. Only entries stamped home change.',
+            below: true,
+            child: SettingGroup(
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: BoxedField(controller: _from, hint: 'From, such as 1 March'),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: BoxedField(controller: _to, hint: 'To, such as 31 March'),
+                    ),
+                  ],
+                ),
+                BoxedField(
+                  controller: _movedTo,
+                  hint: home == null
+                      ? 'The right spot: latitude, longitude'
+                      : 'The right spot (blank for the current home)',
+                ),
+                _Buttons([Button('Move them', onTap: _moveStamps)]),
+                if (_moveNote != null) SettingNote(_moveNote!, isResult: true),
+              ],
             ),
           ),
-          const SizedBox(width: 8),
-          Button('Set home', onTap: _saveHome),
-          const SizedBox(width: 8),
-          Button('Use where I am', onTap: _useHere),
-        ],
-      ),
-      if (_note != null) _Note(_note!, strong: true),
-      const SizedBox(height: 12),
-      MapView(
-        height: 300,
-        marker: home == null ? null : project(home.lat, home.lon),
-        onPick: (spot) {
-          journal.setHome(Location(lat: spot.lat, lon: spot.lon, source: Location.manual));
-          setState(() => _note = null);
-        },
-      ),
-      const _Note('Or click the map to put home there.'),
-      if (!journal.isLocked) ...[
-        const SizedBox(height: 18),
-        _Row(
-          'Move home-stamped entries',
-          about:
-              'If you moved and home was not updated for a while, give those days the '
-              'right spot. Only entries stamped home change.',
-          below: true,
-          control: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: BoxedField(controller: _from, hint: 'From, such as 1 March'),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: BoxedField(controller: _to, hint: 'To, such as 31 March'),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              BoxedField(
-                controller: _movedTo,
-                hint: home == null
-                    ? 'The right spot: latitude, longitude'
-                    : 'The right spot (blank for the current home)',
-              ),
-              _Buttons([Button('Move them', onTap: _moveStamps)]),
-              if (_moveNote != null) _Note(_moveNote!, strong: true),
-            ],
-          ),
-        ),
       ],
-    ]);
+    );
   }
 }
 
@@ -783,38 +717,46 @@ class _SyncState extends State<_Sync> {
   Widget build(BuildContext context) {
     final config = journal.config;
     if (journal.syncConfigured) {
-      return _Section('Sync', [
-        _Row(
-          config.syncRepo,
-          about: 'Branch ${config.syncBranch}. ${_sentence(journal.syncStatus)}',
-          control: const SizedBox.shrink(),
-        ),
-        _Buttons([
-          Button('Sync now', onTap: journal.syncNow),
-          Button('Stop syncing on this computer', onTap: journal.disconnectSync),
-        ]),
-      ]);
+      return SettingSection(
+        'Sync',
+        children: [
+          SettingRow(
+            label: config.syncRepo,
+            note: 'Branch ${config.syncBranch}. ${_sentence(journal.syncStatus)}',
+            child: const SizedBox.shrink(),
+          ),
+          _Buttons([
+            Button('Sync now', onTap: journal.syncNow),
+            Button('Stop syncing on this computer', onTap: journal.disconnectSync),
+          ]),
+        ],
+      );
     }
-    return _Section('Sync', [
-      const _Note(
-        'Keep the journal in a private GitHub repository, encrypted, so your other '
-        'computers and your phone share it. Make a fine-grained token with read and '
-        'write access to that repository’s contents only.',
-      ),
-      BoxedField(controller: _repo, hint: 'owner/repository'),
-      const SizedBox(height: 8),
-      BoxedField(controller: _token, hint: 'GitHub token', obscure: true),
-      const SizedBox(height: 8),
-      BoxedField(controller: _branch, hint: 'Branch (main)', width: 220),
-      _Buttons([
-        Button(
-          _busy ? 'Connecting…' : 'Connect',
-          kind: ButtonKind.primary,
-          onTap: _busy ? null : _connect,
+    return SettingSection(
+      'Sync',
+      children: [
+        const SettingNote(
+          'Keep the journal in a private GitHub repository, encrypted, so your other '
+          'computers and your phone share it. Make a fine-grained token with read and '
+          'write access to that repository’s contents only.',
         ),
-      ]),
-      if (_problem != null) _Note(_problem!, strong: true),
-    ]);
+        SettingGroup(
+          children: [
+            BoxedField(controller: _repo, hint: 'owner/repository'),
+            BoxedField(controller: _token, hint: 'GitHub token', obscure: true),
+            BoxedField(controller: _branch, hint: 'Branch (main)', width: 220),
+            _Buttons([
+              Button(
+                _busy ? 'Connecting…' : 'Connect',
+                kind: ButtonKind.primary,
+                onTap: _busy ? null : _connect,
+              ),
+            ]),
+            if (_problem != null) SettingNote(_problem!, isResult: true),
+          ],
+        ),
+      ],
+    );
   }
 
   /// "synced 9:14 pm" → "Synced 9:14 pm."
@@ -888,36 +830,36 @@ class _PhoneState extends State<_Phone> {
     final journal = widget.journal;
     final ready = journal.syncConfigured && !journal.isLocked;
     final code = ready ? _code : null;
-    return _Section('Phone', [
-      _Note(
-        ready
-            ? 'The phone app writes entries and sends them through sync. It can never read '
-                  'them. Pairing gives it the sync token and your tracker questions.'
-            : 'Pairing a phone needs sync set up and the journal unlocked.',
-      ),
-      if (code == null)
-        _Buttons([
-          Button(
-            'Show the pairing code',
-            kind: ButtonKind.primary,
-            onTap: ready ? _showCode : null,
+    return SettingSection(
+      'Phone',
+      children: [
+        SettingNote(
+          ready
+              ? 'The phone app writes entries and sends them through sync. It can never read '
+                    'them. Pairing gives it the sync token and your tracker questions.'
+              : 'Pairing a phone needs sync set up and the journal unlocked.',
+        ),
+        if (code == null)
+          _Buttons([
+            Button(
+              'Show the pairing code',
+              kind: ButtonKind.primary,
+              onTap: ready ? _showCode : null,
+            ),
+            Button('Write a pairing file', onTap: ready ? _writePairing : null),
+          ])
+        else ...[
+          QrView(code.encode()),
+          SettingNote(
+            'Scan this with the journal app on your phone. It holds your sync token, so hide '
+            'it once the phone is paired. The phone should then show journal '
+            '${journal.unlocked!.fingerprint}.',
           ),
-          Button('Write a pairing file', onTap: ready ? _writePairing : null),
-        ])
-      else ...[
-        Padding(
-          padding: const EdgeInsets.symmetric(vertical: 12),
-          child: Align(alignment: Alignment.centerLeft, child: QrView(code.encode())),
-        ),
-        _Note(
-          'Scan this with the journal app on your phone. It holds your sync token, so hide '
-          'it once the phone is paired. The phone should then show journal '
-          '${journal.unlocked!.fingerprint}.',
-        ),
-        _Buttons([Button('Hide the code', kind: ButtonKind.primary, onTap: _hideCode)]),
+          _Buttons([Button('Hide the code', kind: ButtonKind.primary, onTap: _hideCode)]),
+        ],
+        if (_note != null) SettingNote(_note!, isResult: true),
       ],
-      if (_note != null) _Note(_note!, strong: true),
-    ]);
+    );
   }
 }
 
@@ -993,44 +935,48 @@ class _PassphraseState extends State<_Passphrase> {
   @override
   Widget build(BuildContext context) {
     if (journal.isLocked) {
-      return const _Section('Passphrase', [_Note('Unlock the journal to change these.')]);
+      return const SettingSection(
+        'Passphrase',
+        children: [SettingNote('Unlock the journal to change these.')],
+      );
     }
-    return _Section('Passphrase', [
-      _Row(
-        'Remember it on this computer',
-        about: 'Kept in the system keyring, so the journal opens unlocked.',
-        control: Toggle(
-          value: _remembered ?? false,
-          onChanged: _remembered == null ? null : _setRemembered,
+    return SettingSection(
+      'Passphrase',
+      children: [
+        SettingRow(
+          label: 'Remember it on this computer',
+          note: 'Kept in the system keyring, so the journal opens unlocked.',
+          child: Toggle(
+            value: _remembered ?? false,
+            onChanged: _remembered == null ? null : _setRemembered,
+          ),
         ),
-      ),
-      if (_keyringProblem != null) _Note(_keyringProblem!, strong: true),
-      _Row(
-        'Change the passphrase',
-        about: 'Entries stay as they are; only the key that opens them is wrapped anew.',
-        below: true,
-        control: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            BoxedField(controller: _new, hint: 'New passphrase', obscure: true),
-            const SizedBox(height: 8),
-            BoxedField(
-              controller: _again,
-              hint: 'The same again',
-              obscure: true,
-              onSubmitted: (_) => _change(),
-            ),
-            _Buttons([Button(_busy ? 'Changing…' : 'Change', onTap: _busy ? null : _change)]),
-            if (_note != null) _Note(_note!, strong: true),
-          ],
+        if (_keyringProblem != null) SettingNote(_keyringProblem!, isResult: true),
+        SettingRow(
+          label: 'Change the passphrase',
+          note: 'Entries stay as they are; only the key that opens them is wrapped anew.',
+          below: true,
+          child: SettingGroup(
+            children: [
+              BoxedField(controller: _new, hint: 'New passphrase', obscure: true),
+              BoxedField(
+                controller: _again,
+                hint: 'The same again',
+                obscure: true,
+                onSubmitted: (_) => _change(),
+              ),
+              _Buttons([Button(_busy ? 'Changing…' : 'Change', onTap: _busy ? null : _change)]),
+              if (_note != null) SettingNote(_note!, isResult: true),
+            ],
+          ),
         ),
-      ),
-      _Row(
-        'Lock now',
-        about: 'Hides your entries until the passphrase is entered again. Writing still works.',
-        control: Button('Lock', onTap: widget.app.lock),
-      ),
-    ]);
+        SettingRow(
+          label: 'Lock now',
+          note: 'Hides your entries until the passphrase is entered again. Writing still works.',
+          child: Button('Lock', onTap: widget.app.lock),
+        ),
+      ],
+    );
   }
 }
 
@@ -1068,26 +1014,29 @@ class _ReminderState extends State<_Reminder> {
   @override
   Widget build(BuildContext context) {
     final on = _hour != null;
-    return _Section('Reminder', [
-      _Row(
-        'Remind me to write',
-        about: 'A notification at this hour on days you have not written yet.',
-        control: Toggle(value: on, onChanged: (turnOn) => _set(turnOn ? _chosenHour : null)),
-      ),
-      if (on)
-        _Row(
-          'At',
-          control: Stepper(
-            value: _chosenHour,
-            step: 1,
-            min: 0,
-            max: 23,
-            format: (n) => hourName(n.round()),
-            onChanged: (n) => _set(n.round()),
-          ),
+    return SettingSection(
+      'Reminder',
+      children: [
+        SettingRow(
+          label: 'Remind me to write',
+          note: 'A notification at this hour on days you have not written yet.',
+          child: Toggle(value: on, onChanged: (turnOn) => _set(turnOn ? _chosenHour : null)),
         ),
-      if (_problem != null) _Note(_problem!, strong: true),
-    ]);
+        if (on)
+          SettingRow(
+            label: 'At',
+            child: Stepper(
+              value: _chosenHour,
+              step: 1,
+              min: 0,
+              max: 23,
+              format: (n) => hourName(n.round()),
+              onChanged: (n) => _set(n.round()),
+            ),
+          ),
+        if (_problem != null) SettingNote(_problem!, isResult: true),
+      ],
+    );
   }
 }
 
@@ -1157,17 +1106,27 @@ class _OldEntriesState extends State<_OldEntries> {
   @override
   Widget build(BuildContext context) {
     if (widget.journal.isLocked) return const SizedBox.shrink();
-    return _Section('Entries from the first version', [
-      const _Note(
-        'Bring in entries the first version saved as separate files. Ones already here '
-        'are skipped, and the old files are left alone.',
-      ),
-      BoxedField(controller: _folders, hint: 'Folders, separated by commas'),
-      const SizedBox(height: 8),
-      BoxedField(controller: _password, hint: 'Their old password, if encrypted', obscure: true),
-      _Buttons([Button(_busy ? 'Reading…' : 'Bring them in', onTap: _busy ? null : _import)]),
-      if (_note != null) _Note(_note!, strong: true),
-    ]);
+    return SettingSection(
+      'Entries from the first version',
+      children: [
+        const SettingNote(
+          'Bring in entries the first version saved as separate files. Ones already here '
+          'are skipped, and the old files are left alone.',
+        ),
+        SettingGroup(
+          children: [
+            BoxedField(controller: _folders, hint: 'Folders, separated by commas'),
+            BoxedField(
+              controller: _password,
+              hint: 'Their old password, if encrypted',
+              obscure: true,
+            ),
+            _Buttons([Button(_busy ? 'Reading…' : 'Bring them in', onTap: _busy ? null : _import)]),
+            if (_note != null) SettingNote(_note!, isResult: true),
+          ],
+        ),
+      ],
+    );
   }
 }
 
@@ -1208,15 +1167,22 @@ class _ExportState extends State<_Export> {
   @override
   Widget build(BuildContext context) {
     if (widget.journal.isLocked) return const SizedBox.shrink();
-    return _Section('Export', [
-      const _Note(
-        'Every entry as a Markdown file, readable anywhere. The files are not encrypted, '
-        'so keep them somewhere you trust.',
-      ),
-      BoxedField(controller: _folder, hint: 'Folder'),
-      _Buttons([Button('Export as Markdown', onTap: _export)]),
-      if (_note != null) _Note(_note!, strong: true),
-    ]);
+    return SettingSection(
+      'Export',
+      children: [
+        const SettingNote(
+          'Every entry as a Markdown file, readable anywhere. The files are not encrypted, '
+          'so keep them somewhere you trust.',
+        ),
+        SettingGroup(
+          children: [
+            BoxedField(controller: _folder, hint: 'Folder'),
+            _Buttons([Button('Export as Markdown', onTap: _export)]),
+            if (_note != null) SettingNote(_note!, isResult: true),
+          ],
+        ),
+      ],
+    );
   }
 }
 
@@ -1229,23 +1195,19 @@ class _About extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final look = Look.of(context);
     final journal = app.journal;
-    Widget line(String label, String value) => Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SizedBox(width: 150, child: Text(label, style: look.type.small)),
-          Expanded(child: Text(value, style: JournalType.of(context).figureSmall)),
-        ],
-      ),
+    Widget line(String label, String value) => SettingRow(
+      label: label,
+      child: Text(value, style: JournalType.of(context).figureSmall),
     );
-    return _Section('About', [
-      line('Journal', journal.root),
-      if (journal.vault != null) line('Fingerprint', journal.vault!.fingerprint),
-      line('Your fonts', journal.places.userFonts),
-      if (journal.unreadable.isNotEmpty) line('Could not be read', journal.unreadable.join('\n')),
-    ]);
+    return SettingSection(
+      'About',
+      children: [
+        line('Journal', journal.root),
+        if (journal.vault != null) line('Fingerprint', journal.vault!.fingerprint),
+        line('Your fonts', journal.places.userFonts),
+        if (journal.unreadable.isNotEmpty) line('Could not be read', journal.unreadable.join('\n')),
+      ],
+    );
   }
 }

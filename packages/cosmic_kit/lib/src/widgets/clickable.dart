@@ -25,13 +25,21 @@ class ClickRecognizer extends TapGestureRecognizer {
   }
 }
 
-/// [child], running [onTap] on a click (see [ClickRecognizer]), and
-/// [onMiddleClick] on a click of the middle button.
+/// [child], running [onTap] on a click (see [ClickRecognizer]),
+/// [onMiddleClick] on a click of the middle button, and [onSecondaryTap] on one
+/// of the right button.
 class ClickDetector extends StatelessWidget {
-  const ClickDetector({super.key, required this.onTap, this.onMiddleClick, required this.child});
+  const ClickDetector({
+    super.key,
+    required this.onTap,
+    this.onMiddleClick,
+    this.onSecondaryTap,
+    required this.child,
+  });
 
   final VoidCallback? onTap;
   final VoidCallback? onMiddleClick;
+  final void Function(Offset position)? onSecondaryTap;
   final Widget child;
 
   @override
@@ -42,7 +50,10 @@ class ClickDetector extends StatelessWidget {
         () => ClickRecognizer(debugOwner: this),
         (recognizer) => recognizer
           ..onTap = onTap
-          ..onTertiaryTapUp = onMiddleClick == null ? null : (_) => onMiddleClick!(),
+          ..onTertiaryTapUp = onMiddleClick == null ? null : ((_) => onMiddleClick!())
+          ..onSecondaryTapUp = onSecondaryTap == null
+              ? null
+              : (details) => onSecondaryTap!(details.globalPosition),
       ),
     },
     child: child,
@@ -58,9 +69,21 @@ class Clickable extends StatefulWidget {
     required this.builder,
     this.tooltip,
     this.onMiddleClick,
+    this.onDoubleTap,
+    this.onSecondaryTap,
+    this.canFocus = true,
   });
 
   final VoidCallback? onTap;
+
+  /// The second click of two in quick succession, in place of a second [onTap].
+  final VoidCallback? onDoubleTap;
+
+  /// A right click, given where on the screen it was.
+  final void Function(Offset position)? onSecondaryTap;
+
+  /// False for something the Tab key passes over.
+  final bool canFocus;
 
   /// A click with the middle button (the wheel), if it does something.
   final VoidCallback? onMiddleClick;
@@ -74,12 +97,37 @@ class Clickable extends StatefulWidget {
 class _ClickableState extends State<Clickable> {
   bool _hovered = false;
   bool _focused = false;
+  DateTime? _lastTap;
+
+  /// Without a node that refuses the keyboard, one that takes it is made.
+  FocusNode? _neverFocused;
+
+  static FocusNode _makeNeverFocused() => FocusNode(canRequestFocus: false, skipTraversal: true);
+
+  @override
+  void dispose() {
+    _neverFocused?.dispose();
+    super.dispose();
+  }
+
+  void _tap() {
+    final now = DateTime.now(), last = _lastTap;
+    final onDoubleTap = widget.onDoubleTap;
+    if (onDoubleTap != null && last != null && now.difference(last) < kDoubleTapTimeout) {
+      _lastTap = null;
+      onDoubleTap();
+    } else {
+      _lastTap = now;
+      widget.onTap!();
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final enabled = widget.onTap != null;
     Widget result = FocusableActionDetector(
       enabled: enabled,
+      focusNode: widget.canFocus ? null : (_neverFocused ??= _makeNeverFocused()),
       mouseCursor: enabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
       onShowHoverHighlight: (on) => setState(() => _hovered = on),
       onShowFocusHighlight: (on) => setState(() => _focused = on),
@@ -87,8 +135,9 @@ class _ClickableState extends State<Clickable> {
         ActivateIntent: CallbackAction<ActivateIntent>(onInvoke: (_) => widget.onTap?.call()),
       },
       child: ClickDetector(
-        onTap: widget.onTap,
+        onTap: enabled ? _tap : null,
         onMiddleClick: widget.onMiddleClick,
+        onSecondaryTap: widget.onSecondaryTap,
         child: widget.builder(context, _hovered && enabled, _focused),
       ),
     );

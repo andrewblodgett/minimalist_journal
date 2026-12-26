@@ -27,7 +27,7 @@ class ValueSlider extends StatefulWidget {
   final bool autofocus;
 
   static const height = 24.0;
-  static const thumbRadius = 7.0;
+  static const thumbRadius = 10.0;
 
   @override
   State<ValueSlider> createState() => _ValueSliderState();
@@ -83,9 +83,10 @@ class _ValueSliderState extends State<ValueSlider> {
                 size: Size(width, ValueSlider.height),
                 painter: _SliderPainter(
                   fraction: _fraction,
-                  track: colors.rule,
+                  track: colors.track,
                   filled: colors.accent,
-                  thumb: _focused ? colors.ink : colors.accent,
+                  thumb: colors.accent,
+                  ring: _focused ? colors.ink : null,
                 ),
               ),
             ),
@@ -102,6 +103,7 @@ class _SliderPainter extends CustomPainter {
     required this.track,
     required this.filled,
     required this.thumb,
+    required this.ring,
   });
 
   final double fraction;
@@ -109,21 +111,37 @@ class _SliderPainter extends CustomPainter {
   final Color filled;
   final Color thumb;
 
+  /// Around the thumb, while it has the keyboard.
+  final Color? ring;
+
   @override
   void paint(Canvas canvas, Size size) {
     const radius = ValueSlider.thumbRadius;
     final y = size.height / 2;
     final x = radius + fraction * (size.width - 2 * radius);
     final line = Paint()
-      ..strokeWidth = 3
+      ..strokeWidth = 4
       ..strokeCap = StrokeCap.round;
     canvas
       ..drawLine(Offset(radius, y), Offset(size.width - radius, y), line..color = track)
       ..drawLine(Offset(radius, y), Offset(x, y), line..color = filled)
       ..drawCircle(Offset(x, y), radius, Paint()..color = thumb);
+    if (ring case final ring?) {
+      canvas.drawCircle(
+        Offset(x, y),
+        radius,
+        Paint()
+          ..color = ring
+          ..style = PaintingStyle.stroke,
+      );
+    }
   }
 
   @override
   bool shouldRepaint(_SliderPainter old) =>
-      old.fraction != fraction || old.track != track || old.filled != filled || old.thumb != thumb;
+      old.fraction != fraction ||
+      old.track != track ||
+      old.filled != filled ||
+      old.thumb != thumb ||
+      old.ring != ring;
 }

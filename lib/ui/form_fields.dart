@@ -46,9 +46,11 @@ class _TrackerFormViewState extends State<TrackerFormView> {
           builder: (context, hovered, focused) => Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              CapsText(
+              SectionTitle(
                 'Trackers',
-                style: look.type.caps.copyWith(color: hovered || focused ? look.colors.ink : null),
+                style: look.type.heading.copyWith(
+                  color: hovered || focused ? look.colors.ink : null,
+                ),
               ),
               const SizedBox(width: 8),
               Text(

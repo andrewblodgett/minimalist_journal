@@ -292,6 +292,7 @@ class BoxedField extends StatefulWidget {
 
 class _BoxedFieldState extends State<BoxedField> {
   FocusNode? _ownFocus;
+  bool _hovered = false;
 
   FocusNode get _focus => widget.focusNode ?? (_ownFocus ??= FocusNode());
 
@@ -310,11 +311,13 @@ class _BoxedFieldState extends State<BoxedField> {
       listenable: _focus,
       builder: (context, child) => Container(
         width: widget.width,
-        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+        padding: EdgeInsets.symmetric(horizontal: 9, vertical: look.density.extraSmall.clamp(3, 6)),
         decoration: BoxDecoration(
           color: fills ? look.panelBackground : null,
           borderRadius: BorderRadius.circular(look.corners.field),
-          border: Border.all(color: _focus.hasFocus ? look.colors.detail : look.colors.rule),
+          border: Border.all(
+            color: _focus.hasFocus || _hovered ? look.colors.accent : look.colors.rule,
+          ),
         ),
         child: child,
       ),
@@ -331,6 +334,10 @@ class _BoxedFieldState extends State<BoxedField> {
         inputFormatters: widget.inputFormatters,
       ),
     );
-    return LookScope(look: look, child: box);
+    return MouseRegion(
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: LookScope(look: look, child: box),
+    );
   }
 }

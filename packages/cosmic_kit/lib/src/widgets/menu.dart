@@ -7,6 +7,7 @@ import 'package:flutter/widgets.dart';
 
 import '../look/look.dart';
 import '../look/palette.dart';
+import '../window/cosmic_icon.dart';
 import 'clickable.dart';
 import 'surfaces.dart';
 import 'text.dart';
@@ -48,19 +49,31 @@ class EditMenu extends StatelessWidget {
 
 /// One choice in a [MenuPanel]. With no [onTap] it is a note, shown faintly.
 class MenuItem {
-  const MenuItem(this.label, this.onTap);
+  const MenuItem(this.label, this.onTap, {this.detail, this.checked});
 
   final String label;
   final VoidCallback? onTap;
+
+  /// Shown at the right: the keys that do the same.
+  final String? detail;
+
+  /// Whether it is the choice made, for one of several to choose from.
+  final bool? checked;
+
+  MenuItem withAction(VoidCallback? onTap) =>
+      MenuItem(label, onTap, detail: detail, checked: checked);
 }
 
 /// Choices in a bordered panel. A rule divides the groups. [highlighted] is the choice the
 /// arrow keys are on, counting down through all the groups.
 class MenuPanel extends StatelessWidget {
-  const MenuPanel({super.key, required this.groups, this.highlighted});
+  const MenuPanel({super.key, required this.groups, this.highlighted, this.maxHeight});
 
   final List<List<MenuItem>> groups;
   final int? highlighted;
+
+  /// Scrolls when it would be higher. As high as the window when null.
+  final double? maxHeight;
 
   @override
   Widget build(BuildContext context) {
@@ -76,31 +89,81 @@ class MenuPanel extends StatelessWidget {
         rows.add(
           Clickable(
             onTap: item.onTap,
-            builder: (context, hovered, focused) => Container(
-              color: lit || hovered || focused ? look.colors.mark : null,
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
-              child: Text(
-                item.label,
-                style: item.onTap == null
-                    ? look.type.text.copyWith(color: look.colors.faint)
-                    : look.type.text,
-              ),
-            ),
+            canFocus: false,
+            builder: (context, hovered, focused) =>
+                _MenuRow(item: item, look: look, lit: lit || hovered),
           ),
         );
       }
     }
     return ConstrainedBox(
-      constraints: const BoxConstraints(minWidth: 160, maxWidth: 320),
+      constraints: BoxConstraints(
+        minWidth: 160,
+        maxWidth: 360,
+        maxHeight: maxHeight ?? double.infinity,
+      ),
       child: IntrinsicWidth(
         child: Raised(
-          padding: const EdgeInsets.symmetric(vertical: 4),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: rows,
+          padding: const EdgeInsets.all(_edge),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: rows,
+            ),
           ),
         ),
+      ),
+    );
+  }
+
+  /// The room between the menu's edge and its rows.
+  static const _edge = 4.0;
+}
+
+class _MenuRow extends StatelessWidget {
+  const _MenuRow({required this.item, required this.look, required this.lit});
+
+  final MenuItem item;
+  final Look look;
+  final bool lit;
+
+  static const _checkSize = 16.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = look.colors;
+    final ink = item.onTap == null ? colors.faint : colors.ink;
+    return Container(
+      constraints: BoxConstraints(minHeight: look.controlHeight + look.density.extraSmall),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 3),
+      decoration: BoxDecoration(
+        color: lit ? colors.hover : null,
+        borderRadius: BorderRadius.circular((look.corners.panel - MenuPanel._edge).clamp(2, 32)),
+      ),
+      child: Row(
+        children: [
+          if (item.checked case final checked?) ...[
+            SizedBox.square(
+              dimension: _checkSize,
+              child: checked ? CosmicIconView(CosmicIcon.chosen, color: colors.accentText) : null,
+            ),
+            const SizedBox(width: 8),
+          ],
+          Expanded(
+            child: Text(
+              item.label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: look.type.text.copyWith(color: ink),
+            ),
+          ),
+          if (item.detail case final detail?)
+            Padding(
+              padding: const EdgeInsets.only(left: 24),
+              child: Text(detail, style: look.type.text.copyWith(color: colors.detail)),
+            ),
+        ],
       ),
     );
   }

@@ -8,7 +8,7 @@ change them:
 
 | From COSMIC | What it sets |
 | --- | --- |
-| Theme colors | the window, panels, menus, text, accent, errors and warnings |
+| Theme colors | the window, panels, menus, buttons, switches, text, accent, errors and warnings |
 | Frosted glass | whether windows are glass, how solid the window and its panels are, and whether maximized windows stay glass |
 | Roundness | the window's corners, buttons, fields, panels |
 | Interface density | spacing |
@@ -52,7 +52,11 @@ in `linux/runner` besides its `CMakeLists.txt`. Copy both from `example/`, and
 change the title and sizes.
 
 Widgets take their colors, fonts and spacing from `Look.of(context)`. Save an
-app's `LookSettings` with `toJson`, and put `LookChoices` on its settings page.
+app's `LookSettings` with `toJson`, and put `LookSection` on its settings page, with
+the app's own settings in `SettingSection`s after it.
+
+Sizes, spacing and colors of the widgets are libcosmic's: where its code gives a
+number (a switch is 48 by 24, a line of text 21), that number is used here.
 
 ## Glass and panels
 

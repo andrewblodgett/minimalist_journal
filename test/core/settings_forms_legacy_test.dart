@@ -52,7 +52,7 @@ void main() {
       expect(look.source, LookSource.cosmic);
       expect((look.theme, look.interfaceFont, look.glass), ('dim', 'IBM Plex Sans', false));
       expect(look.glassOpacity, 0.7, reason: 'the nearest step');
-      expect(look.interfaceSize, 15);
+      expect(look.interfaceSize, desktopSize);
       final changed = const Settings().copyWith(look: look.copyWith(source: LookSource.oneTheme));
       final read = Settings.fromJson(
         jsonDecode(jsonEncode(changed.toJson())) as Map<String, Object?>,

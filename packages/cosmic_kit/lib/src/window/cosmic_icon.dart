@@ -1,17 +1,27 @@
-/// COSMIC's own icons for the window's buttons (and a tab's ×), from System76's
-/// cosmic-icons. Their license is beside them, in assets/icons.
+/// COSMIC's own icons, from System76's cosmic-icons. Their license is beside
+/// them, in assets/icons.
 library;
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
 enum CosmicIcon {
-  minimize,
-  maximize,
-  restore,
-  close;
+  minimize('window-minimize'),
+  maximize('window-maximize'),
+  restore('window-restore'),
+  close('window-close'),
+  menu('open-menu'),
+  search('system-search'),
+  chosen('object-select'),
+  opensDown('pan-down'),
+  more('list-add'),
+  less('list-remove');
 
-  String get asset => 'assets/icons/window-$name-symbolic.svg';
+  const CosmicIcon(this._file);
+
+  final String _file;
+
+  String get asset => 'assets/icons/$_file-symbolic.svg';
 
   /// Reads every icon ahead of time, so that the window's buttons are there in
   /// its first frame rather than a moment after.

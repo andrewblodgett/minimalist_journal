@@ -19,11 +19,7 @@ const defaultFiguresFont = 'Monaspace Xenon';
 
 /// How the interface looks until you change it: COSMIC's, else the journal's
 /// own colors and font.
-const defaultLook = LookSettings(
-  interfaceSize: 15,
-  glassOpacity: 0.78,
-  interfaceFont: 'Newsreader',
-);
+const defaultLook = LookSettings(glassOpacity: 0.78, interfaceFont: 'Newsreader');
 
 /// (minimum, maximum) for each numeric setting.
 const ranges = <String, (num, num)>{

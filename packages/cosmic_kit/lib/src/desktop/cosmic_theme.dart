@@ -99,14 +99,15 @@ class DesktopTheme {
 /// Reads one of the theme's files with [parse]; null where there is no such file.
 typedef ThemeFileReader = T? Function<T>(String file, T? Function(String text) parse);
 
-/// COSMIC's colors, all opaque. It layers three: the window's [background],
-/// [primary] on it (a sidebar, a card), and [secondary] on that.
+/// COSMIC's colors, opaque but for the buttons'. It layers three: the window's
+/// [background], [primary] on it (a sidebar, a dialog), and [component] for the
+/// things on those (a menu, a card of settings).
 @immutable
 class DesktopColors {
   const DesktopColors({
     required this.background,
     required this.primary,
-    required this.secondary,
+    required this.component,
     required this.text,
     required this.accent,
     required this.onAccent,
@@ -114,11 +115,16 @@ class DesktopColors {
     required this.destructive,
     required this.warning,
     required this.success,
+    this.accentHover,
+    this.button,
+    this.buttonHover,
+    this.track,
+    this.knob,
   });
 
   final Color background;
   final Color primary;
-  final Color secondary;
+  final Color component;
 
   final Color text;
 
@@ -135,20 +141,42 @@ class DesktopColors {
   final Color warning;
   final Color success;
 
+  // The colors of controls. An older COSMIC may not have them all; palettes
+  // work out the ones missing.
+
+  /// The accent under the pointer.
+  final Color? accentHover;
+
+  /// A plain button, see-through, and as it is under the pointer.
+  final Color? button;
+  final Color? buttonHover;
+
+  /// A switch that is off, a slider's unfilled part and a scrollbar.
+  final Color? track;
+
+  /// The round part of a switch.
+  final Color? knob;
+
   /// Null unless every color is known, so a palette is never half COSMIC's.
   static DesktopColors? parse(ThemeFileReader parsed) {
     final background = parsed('background', _baseColor);
     final primary = parsed('primary', _baseColor);
-    final secondary = parsed('secondary', _baseColor);
+    final component = parsed(
+      'background',
+      (text) => _baseColor(ronFields(text)['component'] ?? ''),
+    );
     final text = parsed('background', (text) => _colorField(text, 'on'));
     final accent = parsed('accent', _baseColor);
-    final onAccent = parsed('accent', (text) => _colorField(text, 'on'));
+    // An older COSMIC has no colors of its own for buttons.
+    final onAccent =
+        parsed('accent_button', (text) => _colorField(text, 'on')) ??
+        parsed('accent', (text) => _colorField(text, 'on'));
     final destructive = parsed('destructive', _baseColor);
     final warning = parsed('warning', _baseColor);
     final success = parsed('success', _baseColor);
     if (background == null ||
         primary == null ||
-        secondary == null ||
+        component == null ||
         text == null ||
         accent == null ||
         onAccent == null ||
@@ -157,10 +185,12 @@ class DesktopColors {
         success == null) {
       return null;
     }
+    // A middle gray that shows on the background, as COSMIC picks it.
+    final isDark = background.computeLuminance() < text.computeLuminance();
     return DesktopColors(
       background: background.withValues(alpha: 1),
       primary: primary.withValues(alpha: 1),
-      secondary: secondary.withValues(alpha: 1),
+      component: component.withValues(alpha: 1),
       text: text.withValues(alpha: 1),
       accent: accent.withValues(alpha: 1),
       onAccent: onAccent.withValues(alpha: 1),
@@ -168,13 +198,18 @@ class DesktopColors {
       destructive: destructive.withValues(alpha: 1),
       warning: warning.withValues(alpha: 1),
       success: success.withValues(alpha: 1),
+      accentHover: parsed('accent_button', (text) => _colorField(text, 'hover')),
+      button: parsed('button', _baseColor),
+      buttonHover: parsed('button', (text) => _colorField(text, 'hover')),
+      track: parsed('palette', (text) => _colorField(text, isDark ? 'neutral_6' : 'neutral_5')),
+      knob: parsed('palette', (text) => _colorField(text, 'neutral_2')),
     );
   }
 
-  List<Object> get _values => [
+  List<Object?> get _values => [
     background,
     primary,
-    secondary,
+    component,
     text,
     accent,
     onAccent,
@@ -182,6 +217,11 @@ class DesktopColors {
     destructive,
     warning,
     success,
+    accentHover,
+    button,
+    buttonHover,
+    track,
+    knob,
   ];
 
   @override
@@ -267,11 +307,14 @@ class CornerRadii {
   /// Buttons, and the highlight behind an icon.
   double get button => extraLarge;
 
-  /// Panels, menus and cards.
+  /// Panels, menus, cards, and the highlight behind a row in one.
   double get panel => small;
 
-  /// Fields, and the highlight behind a row.
-  double get field => extraSmall;
+  /// Fields.
+  double get field => small;
+
+  /// Dialogs.
+  double get dialog => medium;
 
   /// Each radius is four numbers, one per corner. COSMIC rounds all four
   /// alike, so this takes the first.

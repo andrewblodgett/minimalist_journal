@@ -44,14 +44,16 @@ class QuietScrollbar extends StatelessWidget {
   final Widget child;
   final bool hidden;
 
+  static const _thickness = 8.0;
+
   @override
   Widget build(BuildContext context) {
     final look = Look.of(context);
     return RawScrollbar(
       controller: controller,
-      thumbColor: hidden ? const Color(0x00000000) : look.colors.faint.withValues(alpha: 0.5),
-      radius: const Radius.circular(3),
-      thickness: 6,
+      thumbColor: hidden ? const Color(0x00000000) : look.colors.track.withValues(alpha: 0.7),
+      radius: Radius.circular(look.corners.panel.clamp(0, _thickness / 2)),
+      thickness: _thickness,
       minThumbLength: 36,
       crossAxisMargin: 2,
       child: child,

@@ -8,16 +8,19 @@ import '../look/look.dart';
 import '../look/look_settings.dart';
 import '../look/named_themes.dart';
 import 'choices.dart';
+import 'surfaces.dart';
+import 'text.dart';
 
-/// Every setting in [LookSettings]. While the look is COSMIC's, only the ones
-/// that still do something show.
-class LookChoices extends StatelessWidget {
-  const LookChoices({
+/// The section with every setting in [LookSettings]. While the look is COSMIC's,
+/// only the ones that still do something show.
+class LookSection extends StatelessWidget {
+  const LookSection({
     super.key,
     required this.settings,
     required this.desktop,
     required this.onChanged,
     this.fonts = const [],
+    this.more = const [],
   });
 
   final LookSettings settings;
@@ -27,7 +30,8 @@ class LookChoices extends StatelessWidget {
   /// The font families the app bundles, offered beside the desktop's own.
   final List<String> fonts;
 
-  static const _onOff = [(true, 'On'), (false, 'Off')];
+  /// Rows of the app's own, below the rest.
+  final List<Widget> more;
 
   static const _sourceNames = {
     LookSource.cosmic: 'COSMIC',
@@ -36,8 +40,8 @@ class LookChoices extends StatelessWidget {
   };
 
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
+  Widget build(BuildContext context) => SettingSection(
+    'Look',
     children: [
       ChoiceRow<LookSource>(
         label: 'Follow',
@@ -49,10 +53,14 @@ class LookChoices extends StatelessWidget {
       if (!settings.followsCosmic(desktop)) ..._ownLook(),
       ChoiceRow<double>(
         label: 'Interface size',
-        options: [for (final size in interfaceSizes) (size, '${size.round()}')],
+        options: [
+          for (final size in interfaceSizes)
+            (size, size == desktopSize ? 'Normal' : '${size.round()}'),
+        ],
         chosen: settings.interfaceSize,
         onChoose: (size) => onChanged(settings.copyWith(interfaceSize: size)),
       ),
+      ...more,
     ],
   );
 
@@ -106,11 +114,10 @@ class LookChoices extends StatelessWidget {
         );
       },
     ),
-    ChoiceRow<bool>(
+    ToggleRow(
       label: 'Frosted glass',
-      options: _onOff,
-      chosen: settings.glass,
-      onChoose: (glass) => onChanged(settings.copyWith(glass: glass)),
+      value: settings.glass,
+      onChanged: (glass) => onChanged(settings.copyWith(glass: glass)),
       note: 'The desktop shows through, blurred, where your desktop supports it.',
     ),
     if (settings.glass)
@@ -162,40 +169,98 @@ class LookChoices extends StatelessWidget {
   );
 }
 
-/// A setting's name on the left, what it is set to on the right.
-class SettingRow extends StatelessWidget {
-  const SettingRow({super.key, required this.label, required this.child, this.note});
+/// A group of settings: its name over a card, with a line between its rows.
+class SettingSection extends StatelessWidget {
+  const SettingSection(this.title, {super.key, required this.children});
 
-  final String label;
-  final Widget child;
-  final String? note;
-
-  static const _labelWidth = 170.0;
+  final String title;
+  final List<Widget> children;
 
   @override
   Widget build(BuildContext context) {
     final look = Look.of(context);
+    final density = look.density;
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 5),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      padding: EdgeInsets.only(top: density.large),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          SizedBox(
-            width: _labelWidth,
-            child: Text(label, style: look.type.text),
-          ),
-          Expanded(
+          SectionTitle(title),
+          const SizedBox(height: 8),
+          Card(
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                child,
-                if (note case final note?)
+                for (final (index, child) in children.indexed) ...[
+                  if (index > 0) const Hairline(),
                   Padding(
-                    padding: const EdgeInsets.only(top: 2),
-                    child: Text(note, style: look.type.small.copyWith(color: look.colors.faint)),
+                    padding: EdgeInsets.symmetric(
+                      horizontal: density.medium,
+                      vertical: density.extraSmall,
+                    ),
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(minHeight: _rowHeight),
+                      child: Align(alignment: Alignment.centerLeft, heightFactor: 1, child: child),
+                    ),
                   ),
+                ],
               ],
             ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  static const _rowHeight = 32.0;
+}
+
+/// A setting: its name and a line about it, with its control at the right, or
+/// underneath when [below] (for wide ones).
+class SettingRow extends StatelessWidget {
+  const SettingRow({
+    super.key,
+    required this.label,
+    required this.child,
+    this.note,
+    this.below = false,
+  });
+
+  final String label;
+  final Widget child;
+  final String? note;
+  final bool below;
+
+  /// How much of the row its control may take.
+  static const _controlShare = 0.62;
+
+  @override
+  Widget build(BuildContext context) {
+    final look = Look.of(context);
+    final words = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(label, style: look.type.text),
+        if (note case final note?) Text(note, style: look.type.small),
+      ],
+    );
+    if (below) {
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: look.density.small,
+        children: [words, child],
+      );
+    }
+    return LayoutBuilder(
+      builder: (context, constraints) => Row(
+        spacing: look.density.medium,
+        children: [
+          Expanded(child: words),
+          ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: constraints.maxWidth * _controlShare),
+            child: child,
           ),
         ],
       ),
@@ -213,6 +278,7 @@ class ChoiceRow<T> extends StatelessWidget {
     required this.onChoose,
     this.note,
     this.styleOf,
+    this.below = false,
   });
 
   final String label;
@@ -224,12 +290,77 @@ class ChoiceRow<T> extends StatelessWidget {
   final void Function(T) onChoose;
   final String? note;
 
+  /// For many options: under the label, with the row's whole width.
+  final bool below;
+
+  @override
+  Widget build(BuildContext context) => SettingRow(
+    label: label,
+    note: note,
+    below: below,
+    child: Choices<T>(
+      options: options,
+      chosen: chosen,
+      onChoose: onChoose,
+      styleOf: styleOf,
+      alignment: below ? WrapAlignment.start : WrapAlignment.end,
+    ),
+  );
+}
+
+/// A setting that is on or off.
+class ToggleRow extends StatelessWidget {
+  const ToggleRow({
+    super.key,
+    required this.label,
+    required this.value,
+    required this.onChanged,
+    this.note,
+  });
+
+  final String label;
+  final bool value;
+
+  /// Null while it cannot be changed.
+  final ValueChanged<bool>? onChanged;
+  final String? note;
+
+  @override
+  Widget build(BuildContext context) => SettingRow(
+    label: label,
+    note: note,
+    child: Toggle(value: value, onChanged: onChanged),
+  );
+}
+
+/// In a [SettingSection]: a line of explanation, or the result of an action.
+class SettingNote extends StatelessWidget {
+  const SettingNote(this.text, {super.key, this.isResult = false});
+
+  final String text;
+
+  /// Errors and results are in ink rather than the detail color.
+  final bool isResult;
+
   @override
   Widget build(BuildContext context) {
-    return SettingRow(
-      label: label,
-      note: note,
-      child: Choices<T>(options: options, chosen: chosen, onChoose: onChoose, styleOf: styleOf),
-    );
+    final look = Look.of(context);
+    return Text(text, style: look.type.small.copyWith(color: isResult ? look.colors.ink : null));
   }
+}
+
+/// In a [SettingSection]: things that belong together, one under another with no line
+/// between, such as fields and the button that acts on them.
+class SettingGroup extends StatelessWidget {
+  const SettingGroup({super.key, required this.children});
+
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    mainAxisSize: MainAxisSize.min,
+    crossAxisAlignment: CrossAxisAlignment.start,
+    spacing: Look.of(context).density.small,
+    children: children,
+  );
 }

@@ -10,5 +10,6 @@ int main(int argc, char** argv) {
   window.height = 800;
   window.min_width = 520;
   window.min_height = 360;
+  window.data_folder = "minimalist-journal";
   return cosmic_kit_run(argc, argv, &window, fl_register_plugins);
 }

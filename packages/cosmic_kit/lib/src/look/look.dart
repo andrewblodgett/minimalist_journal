@@ -60,6 +60,11 @@ class Look {
       );
       palettes = {for (final surface in Surface.values) surface: palette};
     }
+    final size = settings.interfaceSize != desktopSize
+        ? settings.interfaceSize
+        : followsCosmic
+        ? cosmicTextSize
+        : otherTextSize;
     final font = followsCosmic
         ? desktop.interfaceFont
         : settings.interfaceFont == systemFont
@@ -72,13 +77,14 @@ class Look {
         for (final MapEntry(key: surface, value: palette) in palettes.entries)
           surface: TypeScale(
             family: font,
-            size: settings.interfaceSize,
+            size: size,
             colors: palette,
+            likeCosmic: followsCosmic,
             fallback: font == null ? const [] : fontFallback(font),
           ),
       },
       font: font,
-      interfaceSize: settings.interfaceSize,
+      interfaceSize: size,
       windowOpacity: opacity.window,
       panelOpacity: opacity.panel,
       corners: desktop.corners ?? CornerRadii.round,
@@ -135,6 +141,9 @@ class Look {
     Density.standard || Density.spacious => 47,
   };
 
+  /// How high a button is, at least.
+  double get controlHeight => density.large;
+
   /// Whether the desktop shows through the window.
   bool get isGlass => windowOpacity < 1;
 
@@ -143,6 +152,10 @@ class Look {
 
   /// A panel's background, to be drawn over the window's.
   Color get panelBackground => colors.panel.withValues(alpha: panelOpacity);
+
+  /// The background of a card on the window or a panel, such as a group of
+  /// settings. Where the window is glass it is as clear as the window.
+  Color get cardBackground => colors.raised.withValues(alpha: windowOpacity);
 
   /// This look, for things drawn on [surface].
   Look on(Surface surface) => Look._(

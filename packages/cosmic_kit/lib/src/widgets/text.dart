@@ -6,7 +6,9 @@ import 'package:flutter/widgets.dart';
 import '../look/look.dart';
 import 'clickable.dart';
 
-/// Interface text that does something when clicked: detail color, ink on hover.
+/// Interface text that does something when clicked. With COSMIC's look it is in
+/// the accent color, as links are there; otherwise in the detail color, and in
+/// ink under the pointer.
 class TextLink extends StatelessWidget {
   const TextLink(this.label, {super.key, required this.onTap, this.style});
 
@@ -17,15 +19,17 @@ class TextLink extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final look = Look.of(context);
-    final base = style ?? look.type.text.copyWith(color: look.colors.detail);
+    final linkColor = look.isCosmic ? look.colors.accentText : look.colors.detail;
+    final base = style ?? look.type.text.copyWith(color: linkColor);
+    final lit = style == null && look.isCosmic ? linkColor : look.colors.ink;
     return Clickable(
       onTap: onTap,
       builder: (context, hovered, focused) => Text(
         label,
         style: base.copyWith(
-          color: hovered || focused ? look.colors.ink : base.color,
-          decoration: focused ? TextDecoration.underline : null,
-          decorationColor: look.colors.ink,
+          color: hovered || focused ? lit : base.color,
+          decoration: focused || (hovered && look.isCosmic) ? TextDecoration.underline : null,
+          decorationColor: lit,
         ),
       ),
     );
@@ -61,7 +65,7 @@ class _ConfirmLinkState extends State<ConfirmLink> {
   @override
   Widget build(BuildContext context) {
     final look = Look.of(context);
-    final style = widget.style ?? look.type.text.copyWith(color: look.colors.detail);
+    final style = widget.style ?? look.type.text.copyWith(color: look.colors.accentText);
     return MouseRegion(
       onExit: (_) {
         if (_asking) setState(() => _asking = false);
@@ -91,14 +95,17 @@ class Hairline extends StatelessWidget {
   );
 }
 
-/// Text in spaced capitals: section names and small headings.
-class CapsText extends StatelessWidget {
-  const CapsText(this.text, {super.key, this.style});
+/// The name of a section or group: bold with COSMIC's look, small spaced
+/// capitals otherwise.
+class SectionTitle extends StatelessWidget {
+  const SectionTitle(this.text, {super.key, this.style});
 
   final String text;
   final TextStyle? style;
 
   @override
-  Widget build(BuildContext context) =>
-      Text(text.toUpperCase(), style: style ?? Look.of(context).type.caps);
+  Widget build(BuildContext context) {
+    final look = Look.of(context);
+    return Text(look.isCosmic ? text : text.toUpperCase(), style: style ?? look.type.heading);
+  }
 }

@@ -183,7 +183,7 @@ class _WelcomePageState extends State<WelcomePage> {
     ),
     if (_oldFolders.isNotEmpty) ...[
       const SizedBox(height: 24),
-      const CapsText('Your old entries'),
+      const SectionTitle('Your old entries'),
       const SizedBox(height: 8),
       Text(
         'The first version of the journal left entries in ${_oldFolders.join(' and ')}. '

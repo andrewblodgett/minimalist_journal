@@ -24,15 +24,22 @@ enum LookSource {
 /// Use the desktop's own font instead of a named one.
 const systemFont = 'System';
 
+/// Take the size of interface text from the desktop's own apps.
+const desktopSize = 0.0;
+
+/// What [desktopSize] comes to: on COSMIC, exactly what its apps use.
+const cosmicTextSize = 14.0;
+const otherTextSize = 15.0;
+
 /// The steps settings pages offer.
-const interfaceSizes = [14.0, 15.0, 16.0, 17.0, 18.0];
+const interfaceSizes = [desktopSize, 14.0, 15.0, 16.0, 17.0, 18.0];
 const glassOpacities = [0.6, 0.7, 0.78, 0.86, 0.94];
 
 @immutable
 class LookSettings {
   const LookSettings({
     this.source = LookSource.cosmic,
-    this.interfaceSize = 16,
+    this.interfaceSize = desktopSize,
     this.theme = defaultDarkTheme,
     this.lightTheme = defaultLightTheme,
     this.darkTheme = defaultDarkTheme,
@@ -59,7 +66,11 @@ class LookSettings {
 
     return LookSettings(
       source: choice('source', LookSource.values, defaults.source),
-      interfaceSize: number('interfaceSize', defaults.interfaceSize, interfaceSizes),
+      interfaceSize: number(
+        'textSize',
+        _olderSize(fields) ?? defaults.interfaceSize,
+        interfaceSizes,
+      ),
       theme: pick('theme', defaults.theme, namedThemes.containsKey),
       lightTheme: pick('lightTheme', defaults.lightTheme, namedThemes.containsKey),
       darkTheme: pick('darkTheme', defaults.darkTheme, namedThemes.containsKey),
@@ -71,9 +82,17 @@ class LookSettings {
     );
   }
 
+  /// The size as it was saved before it could be the desktop's: always a
+  /// number, which was 15 or 16 unless you chose another.
+  static double? _olderSize(Map<Object?, Object?> fields) => switch (fields['interfaceSize']) {
+    15 || 16 => null,
+    final num size when interfaceSizes.contains(size.toDouble()) => size.toDouble(),
+    _ => null,
+  };
+
   Map<String, Object?> toJson() => {
     'source': source.name,
-    'interfaceSize': interfaceSize,
+    'textSize': interfaceSize,
     'theme': theme,
     'lightTheme': lightTheme,
     'darkTheme': darkTheme,
@@ -110,8 +129,9 @@ class LookSettings {
 
   final LookSource source;
 
-  /// The size of interface text; the rest of the interface scales with it.
-  /// Yours to set even when COSMIC sets the rest, as it has no such setting.
+  /// The size of interface text, or [desktopSize]; the rest of the interface
+  /// scales with it. Yours to set even when COSMIC sets the rest, as it has no
+  /// such setting.
   final double interfaceSize;
 
   // The rest is for when the look is not COSMIC's.

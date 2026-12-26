@@ -9,7 +9,7 @@ import '../fixtures.dart';
 const _light = DesktopColors(
   background: Color(0xFFE3D5C5),
   primary: Color(0xFFF7E8D8),
-  secondary: Color(0xFFFFF8F0),
+  component: Color(0xFFFFF8F0),
   text: Color(0xFF000000),
   accent: Color(0xFFB6174B),
   onAccent: Color(0xFFFFFFFF),

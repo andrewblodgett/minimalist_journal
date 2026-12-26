@@ -365,7 +365,8 @@ void main() {
       expect(find.textContaining('finding where you are'), findsOneWidget);
 
       phone.currentPage.add(_gps(9));
-      await tester.pump();
+      await tester.pump(); // the place arrives
+      await tester.pump(); // and is drawn
       expect(find.textContaining('40.0150, −105.2700 · GPS ±9 m'), findsOneWidget);
 
       await tester.enterText(find.byType(EditableText), 'from the phone');

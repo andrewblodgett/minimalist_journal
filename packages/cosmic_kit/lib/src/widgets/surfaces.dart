@@ -46,12 +46,39 @@ class Panel extends StatelessWidget {
   }
 }
 
+/// A slightly lighter area for things that belong together, as COSMIC groups
+/// settings. With a theme that has one background for everything, an outline.
+class Card extends StatelessWidget {
+  const Card({super.key, this.padding = EdgeInsets.zero, required this.child});
+
+  final EdgeInsetsGeometry padding;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final look = Look.of(context);
+    final colors = look.colors;
+    return Container(
+      padding: padding,
+      decoration: BoxDecoration(
+        color: colors.hasPanels ? look.cardBackground : null,
+        border: colors.hasPanels ? null : Border.all(color: colors.rule),
+        borderRadius: BorderRadius.circular(look.corners.panel),
+      ),
+      child: child,
+    );
+  }
+}
+
 /// Something that lies over the page, such as a menu or a note: solid,
 /// bordered, and casting a shadow.
 class Raised extends StatelessWidget {
-  const Raised({super.key, this.padding = EdgeInsets.zero, required this.child});
+  const Raised({super.key, this.padding = EdgeInsets.zero, this.radius, required this.child});
 
   final EdgeInsetsGeometry padding;
+
+  /// The corners' radius; a menu's when null.
+  final double? radius;
   final Widget child;
 
   @override
@@ -61,10 +88,10 @@ class Raised extends StatelessWidget {
       padding: padding,
       decoration: BoxDecoration(
         color: look.colors.raised,
-        borderRadius: BorderRadius.circular(look.corners.panel),
+        borderRadius: BorderRadius.circular(radius ?? look.corners.panel),
         border: Border.all(color: look.colors.rule),
         boxShadow: const [
-          BoxShadow(color: Color(0x40000000), blurRadius: 18, offset: Offset(0, 6)),
+          BoxShadow(color: Color(0x52000000), blurRadius: 16, offset: Offset(0, 4)),
         ],
       ),
       child: _OnSurface(look: look, child: child),

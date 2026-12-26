@@ -84,8 +84,22 @@ void main() {
     expect(LookSettings.fromJson(settings.toJson()), settings);
   });
 
+  test("text is the size of COSMIC's own, unless you choose another", () {
+    double? size(LookSettings settings, DesktopTheme desktop) =>
+        Look(settings, desktop: desktop).type.text.fontSize;
+    expect(size(const LookSettings(), darkTheme), 14);
+    expect(size(const LookSettings(), DesktopTheme.unknown), 15);
+    expect(size(const LookSettings(interfaceSize: 17), darkTheme), 17);
+  });
+
+  test('a size saved before it could be COSMIC’s is kept only if it was chosen', () {
+    expect(LookSettings.fromJson({'interfaceSize': 16.0}).interfaceSize, desktopSize);
+    expect(LookSettings.fromJson({'interfaceSize': 17.0}).interfaceSize, 17);
+    expect(LookSettings.fromJson({'textSize': 16.0}).interfaceSize, 16);
+  });
+
   test('settings that make no sense keep their defaults', () {
-    const odd = {'source': 'moon', 'theme': 7, 'interfaceSize': 900, 'density': null};
+    const odd = {'source': 'moon', 'theme': 7, 'textSize': 900, 'density': null};
     expect(LookSettings.fromJson(odd), const LookSettings());
     expect(LookSettings.fromJson('garbage'), const LookSettings());
   });
