@@ -11,7 +11,7 @@ export 'src/look/look_settings.dart';
 export 'src/look/named_themes.dart';
 export 'src/look/palette.dart';
 export 'src/look/type_scale.dart';
-export 'src/widgets/buttons.dart' hide clear;
+export 'src/widgets/buttons.dart';
 export 'src/widgets/choices.dart';
 export 'src/widgets/clickable.dart';
 export 'src/widgets/fields.dart';

@@ -25,6 +25,7 @@ class DesktopTheme {
     this.density,
     this.headerDensity,
     this.interfaceFont,
+    this.codeFont,
   });
 
   /// None of it known.
@@ -45,6 +46,7 @@ class DesktopTheme {
       corners: parsed('corner_radii', CornerRadii.parse),
       density: parsed('spacing', Density.parse),
       interfaceFont: parsed('font', parseFontFamily),
+      codeFont: parsed('mono_font', parseFontFamily),
     );
   }
 
@@ -67,17 +69,22 @@ class DesktopTheme {
   /// The font family of COSMIC's own apps.
   final String? interfaceFont;
 
+  /// COSMIC's monospace font.
+  final String? codeFont;
+
   /// This theme with what COSMIC keeps outside it, in its toolkit's settings.
-  DesktopTheme withToolkit({String? interfaceFont, Density? headerDensity}) => DesktopTheme(
-    isDark: isDark,
-    accent: accent,
-    colors: colors,
-    glass: glass,
-    corners: corners,
-    density: density,
-    headerDensity: headerDensity,
-    interfaceFont: interfaceFont,
-  );
+  DesktopTheme withToolkit({String? interfaceFont, String? codeFont, Density? headerDensity}) =>
+      DesktopTheme(
+        isDark: isDark,
+        accent: accent,
+        colors: colors,
+        glass: glass,
+        corners: corners,
+        density: density,
+        headerDensity: headerDensity,
+        interfaceFont: interfaceFont ?? this.interfaceFont,
+        codeFont: codeFont ?? this.codeFont,
+      );
 
   @override
   bool operator ==(Object other) =>
@@ -89,11 +96,21 @@ class DesktopTheme {
       other.corners == corners &&
       other.density == density &&
       other.headerDensity == headerDensity &&
-      other.interfaceFont == interfaceFont;
+      other.interfaceFont == interfaceFont &&
+      other.codeFont == codeFont;
 
   @override
-  int get hashCode =>
-      Object.hash(isDark, accent, colors, glass, corners, density, headerDensity, interfaceFont);
+  int get hashCode => Object.hash(
+    isDark,
+    accent,
+    colors,
+    glass,
+    corners,
+    density,
+    headerDensity,
+    interfaceFont,
+    codeFont,
+  );
 }
 
 /// Reads one of the theme's files with [parse]; null where there is no such file.

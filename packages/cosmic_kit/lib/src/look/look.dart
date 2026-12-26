@@ -77,6 +77,7 @@ class Look {
         for (final MapEntry(key: surface, value: palette) in palettes.entries)
           surface: TypeScale(
             family: font,
+            codeFamily: desktop.codeFont ?? 'monospace',
             size: size,
             colors: palette,
             likeCosmic: followsCosmic,
@@ -84,6 +85,7 @@ class Look {
           ),
       },
       font: font,
+      codeFont: desktop.codeFont,
       interfaceSize: size,
       windowOpacity: opacity.window,
       panelOpacity: opacity.panel,
@@ -98,6 +100,7 @@ class Look {
     required this._palettes,
     required this._types,
     required this._font,
+    required this._codeFont,
     required this._interfaceSize,
     required this.windowOpacity,
     required this.panelOpacity,
@@ -112,6 +115,7 @@ class Look {
   final Map<Surface, Palette> _palettes;
   final Map<Surface, TypeScale> _types;
   final String? _font;
+  final String? _codeFont;
   final double _interfaceSize;
 
   /// The colors that can be read on [surface].
@@ -163,6 +167,7 @@ class Look {
     palettes: _palettes,
     types: _types,
     font: _font,
+    codeFont: _codeFont,
     interfaceSize: _interfaceSize,
     windowOpacity: windowOpacity,
     panelOpacity: panelOpacity,
@@ -175,6 +180,7 @@ class Look {
       other.surface == surface &&
       other.colors == colors &&
       other._font == _font &&
+      other._codeFont == _codeFont &&
       other._interfaceSize == _interfaceSize &&
       other.windowOpacity == windowOpacity &&
       other.panelOpacity == panelOpacity &&

@@ -56,4 +56,28 @@ void main() {
     await show(tester, Look(const LookSettings(source: LookSource.oneTheme)));
     expect(find.byType(Hairline), findsOneWidget);
   });
+
+  testWidgets('the tab showing is tinted and heavier on COSMIC', (tester) async {
+    Future<(Color?, FontWeight?)> tab(Look look, {required bool selected}) async {
+      await tester.pumpWidget(
+        Directionality(
+          textDirection: TextDirection.ltr,
+          child: LookScope(
+            look: look,
+            child: Align(
+              child: BarTab(label: 'Write', selected: selected, onTap: () {}),
+            ),
+          ),
+        ),
+      );
+      final box = tester.widget<Container>(find.byType(Container)).decoration! as BoxDecoration;
+      return (box.color, tester.widget<Text>(find.text('Write')).style!.fontWeight);
+    }
+
+    final cosmic = Look(const LookSettings(), desktop: compact);
+    expect(await tab(cosmic, selected: true), (textButtonHover, FontWeight.w600));
+    expect((await tab(cosmic, selected: false)).$1, clear);
+    final named = Look(const LookSettings(source: LookSource.oneTheme));
+    expect((await tab(named, selected: true)).$1, clear);
+  });
 }

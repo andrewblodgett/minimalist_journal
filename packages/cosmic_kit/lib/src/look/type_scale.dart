@@ -30,6 +30,7 @@ class TypeScale {
   /// characters it lacks.
   const TypeScale({
     required this.family,
+    this.codeFamily = 'monospace',
     required this.size,
     required this.colors,
     required this.likeCosmic,
@@ -37,6 +38,9 @@ class TypeScale {
   });
 
   final String? family;
+
+  /// The desktop's monospace font.
+  final String codeFamily;
   final double size;
   final Palette colors;
   final bool likeCosmic;
@@ -54,6 +58,17 @@ class TypeScale {
 
   /// Numbers that line up in a column or change in place.
   TextStyle get figure => text.copyWith(fontFeatures: const [FontFeature.tabularFigures()]);
+
+  /// Source code, in the desktop's monospace font.
+  TextStyle get code => TextStyle(
+    fontFamily: codeFamily,
+    fontFamilyFallback: const ['monospace'],
+    fontSize: size,
+    height: 1.45,
+    leadingDistribution: TextLeadingDistribution.even,
+    letterSpacing: 0,
+    color: colors.ink,
+  );
 
   /// About something else: dates, notes, hints.
   TextStyle get small =>

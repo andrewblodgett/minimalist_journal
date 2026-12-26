@@ -125,8 +125,8 @@ class _TitleBarState extends State<TitleBar> {
   }
 }
 
-/// A page's name in the bar, underlined while it is the page showing. It looks
-/// and is spaced as the menus in COSMIC's headers are. Outside a
+/// A page's name in the bar, marked while it is the page showing as COSMIC marks
+/// its tabs: tinted, underlined and in heavier text. Outside a
 /// [TitleBar] it is in the page's colors.
 class BarTab extends StatelessWidget {
   const BarTab({
@@ -149,6 +149,8 @@ class BarTab extends StatelessWidget {
     return Clickable(
       onTap: enabled ? onTap : null,
       builder: (context, hovered, focused) {
+        final showing = selected && enabled;
+        final pointedAt = titleBarStyle != null && (hovered || focused);
         final style =
             titleBarStyle ??
             look.type.text.copyWith(
@@ -156,18 +158,28 @@ class BarTab extends StatelessWidget {
             );
         return Container(
           height: look.titleBarHeight,
+          clipBehavior: Clip.antiAlias,
+          decoration: BoxDecoration(
+            color: pointedAt || (showing && look.isCosmic) ? textButtonHover : clear,
+            borderRadius: look.isCosmic
+                ? BorderRadius.vertical(top: Radius.circular(look.corners.field))
+                : null,
+          ),
+          // A border cannot be on one side of a box with round corners.
+          foregroundDecoration: showing
+              ? BoxDecoration(
+                  border: Border(bottom: BorderSide(color: look.colors.accent, width: 1.5)),
+                )
+              : null,
           padding: const EdgeInsets.symmetric(horizontal: 12),
           alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: titleBarStyle != null && (hovered || focused) ? textButtonHover : null,
-            border: Border(
-              bottom: BorderSide(
-                color: selected && enabled ? look.colors.accent : const Color(0x00000000),
-                width: 1.5,
-              ),
+          child: Text(
+            label,
+            style: style.copyWith(
+              color: enabled ? null : look.colors.faint,
+              fontWeight: showing && look.isCosmic ? FontWeight.w600 : null,
             ),
           ),
-          child: Text(label, style: enabled ? style : style.copyWith(color: look.colors.faint)),
         );
       },
     );

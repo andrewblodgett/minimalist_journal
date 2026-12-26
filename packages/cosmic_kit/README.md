@@ -13,6 +13,7 @@ change them:
 | Roundness | the window's corners, buttons, fields, panels |
 | Interface density | spacing |
 | Interface font | everything but what an app sets in its own fonts |
+| Monospace font | source code (`TypeScale.code`) |
 
 How strong the blur is belongs to the compositor: an app can only ask for blur,
 not how much. On other desktops, or if you prefer, an app wears one of the

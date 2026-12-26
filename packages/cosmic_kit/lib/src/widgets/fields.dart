@@ -25,6 +25,7 @@ class PlainField extends StatefulWidget {
     this.hint,
     this.hintStyle,
     this.maxLines = 1,
+    this.expands = false,
     this.obscure = false,
     this.autofocus = false,
     this.onChanged,
@@ -45,6 +46,9 @@ class PlainField extends StatefulWidget {
 
   /// Null grows with the text.
   final int? maxLines;
+
+  /// Fills the height given and scrolls within it, whatever [maxLines] says.
+  final bool expands;
   final bool obscure;
   final bool autofocus;
   final ValueChanged<String>? onChanged;
@@ -81,6 +85,8 @@ class _PlainFieldState extends State<PlainField>
 
   @override
   bool get selectionEnabled => true;
+
+  int? get _maxLines => widget.expands ? null : widget.maxLines;
 
   bool _showHandles = false;
 
@@ -129,14 +135,14 @@ class _PlainFieldState extends State<PlainField>
       backgroundCursorColor: look.colors.faint,
       selectionColor: look.colors.mark,
       cursorWidth: 1.5,
-      maxLines: widget.obscure ? 1 : widget.maxLines,
+      maxLines: widget.obscure ? 1 : _maxLines,
+      expands: widget.expands,
       obscureText: widget.obscure,
       readOnly: widget.readOnly,
       autofocus: widget.autofocus,
       textAlign: widget.textAlign,
       keyboardType:
-          widget.keyboardType ??
-          (widget.maxLines == 1 ? TextInputType.text : TextInputType.multiline),
+          widget.keyboardType ?? (_maxLines == 1 ? TextInputType.text : TextInputType.multiline),
       inputFormatters: widget.inputFormatters,
       onChanged: widget.onChanged,
       onSubmitted: widget.onSubmitted,
@@ -250,8 +256,70 @@ class _DropPainter extends CustomPainter {
   bool shouldRepaint(_DropPainter old) => old.color != color;
 }
 
-/// A one-line [PlainField] in a hairline box that darkens while it has focus.
-/// On glass it is a small panel of its own, so its hint can be read as one.
+/// The box a field is in: its border turns to the accent color under the
+/// pointer and while [focusNode] has the keyboard. On glass it is a small panel
+/// of its own, so that a hint in it can be read as on one.
+class FieldBox extends StatefulWidget {
+  const FieldBox({
+    super.key,
+    required this.focusNode,
+    this.width,
+    this.padding,
+    required this.child,
+  });
+
+  final FocusNode focusNode;
+
+  /// Fills the available width when null.
+  final double? width;
+
+  /// A one-line field's when null.
+  final EdgeInsetsGeometry? padding;
+  final Widget child;
+
+  @override
+  State<FieldBox> createState() => _FieldBoxState();
+}
+
+class _FieldBoxState extends State<FieldBox> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final outer = Look.of(context);
+    final fills = outer.surface == Surface.window && outer.colors.hasPanels;
+    final look = fills ? outer.on(Surface.panel) : outer;
+    return MouseRegion(
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: LookScope(
+        look: look,
+        child: ListenableBuilder(
+          listenable: widget.focusNode,
+          builder: (context, child) => Container(
+            width: widget.width,
+            padding:
+                widget.padding ??
+                EdgeInsets.symmetric(horizontal: 9, vertical: look.density.extraSmall.clamp(3, 6)),
+            decoration: BoxDecoration(
+              color: fills ? look.panelBackground : null,
+              borderRadius: BorderRadius.circular(look.corners.field),
+              border: Border.all(
+                color: widget.focusNode.hasFocus || _hovered
+                    ? look.colors.accent
+                    : look.colors.rule,
+              ),
+            ),
+            child: child,
+          ),
+          child: widget.child,
+        ),
+      ),
+    );
+  }
+}
+
+/// A one-line [PlainField] in a [FieldBox].
 class BoxedField extends StatefulWidget {
   const BoxedField({
     super.key,
@@ -292,7 +360,6 @@ class BoxedField extends StatefulWidget {
 
 class _BoxedFieldState extends State<BoxedField> {
   FocusNode? _ownFocus;
-  bool _hovered = false;
 
   FocusNode get _focus => widget.focusNode ?? (_ownFocus ??= FocusNode());
 
@@ -303,28 +370,15 @@ class _BoxedFieldState extends State<BoxedField> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    final outer = Look.of(context);
-    final fills = outer.surface == Surface.window && outer.colors.hasPanels;
-    final look = fills ? outer.on(Surface.panel) : outer;
-    final box = ListenableBuilder(
-      listenable: _focus,
-      builder: (context, child) => Container(
-        width: widget.width,
-        padding: EdgeInsets.symmetric(horizontal: 9, vertical: look.density.extraSmall.clamp(3, 6)),
-        decoration: BoxDecoration(
-          color: fills ? look.panelBackground : null,
-          borderRadius: BorderRadius.circular(look.corners.field),
-          border: Border.all(
-            color: _focus.hasFocus || _hovered ? look.colors.accent : look.colors.rule,
-          ),
-        ),
-        child: child,
-      ),
-      child: PlainField(
+  Widget build(BuildContext context) => FieldBox(
+    focusNode: _focus,
+    width: widget.width,
+    // Its own context, for the look of what is in the box.
+    child: Builder(
+      builder: (context) => PlainField(
         controller: widget.controller,
         focusNode: _focus,
-        style: widget.style ?? look.type.text,
+        style: widget.style ?? Look.of(context).type.text,
         hint: widget.hint,
         obscure: widget.obscure,
         onChanged: widget.onChanged,
@@ -333,11 +387,6 @@ class _BoxedFieldState extends State<BoxedField> {
         keyboardType: widget.keyboardType,
         inputFormatters: widget.inputFormatters,
       ),
-    );
-    return MouseRegion(
-      onEnter: (_) => setState(() => _hovered = true),
-      onExit: (_) => setState(() => _hovered = false),
-      child: LookScope(look: look, child: box),
-    );
-  }
+    ),
+  );
 }

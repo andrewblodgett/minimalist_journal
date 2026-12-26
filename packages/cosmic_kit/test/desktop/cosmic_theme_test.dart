@@ -57,6 +57,7 @@ void main() {
 
   test('font, density and corners', () {
     expect(darkTheme.interfaceFont, 'Open Sans');
+    expect(darkTheme.codeFont, 'Monaspace Neon');
     expect(darkTheme.density, Density.compact);
     expect(darkTheme.corners, CornerRadii.round);
     expect(CornerRadii.round.window, 12);

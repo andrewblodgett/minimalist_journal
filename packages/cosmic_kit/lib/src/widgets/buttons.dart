@@ -75,6 +75,7 @@ class Button extends StatelessWidget {
   }
 }
 
+/// No color at all: a border or a fill that only shows at times.
 const clear = Color(0x00000000);
 
 /// Behind a text or icon button under the pointer: COSMIC's middle gray, a
