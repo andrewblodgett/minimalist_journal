@@ -8,34 +8,38 @@ library;
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:cosmic_kit/cosmic_kit.dart';
+
 import 'files.dart';
-import 'themes.dart';
 
 const settingsFile = 'settings.json';
 
 const defaultTextFont = 'IM Fell Great Primer';
-const defaultInterfaceFont = 'Newsreader';
 const defaultFiguresFont = 'Monaspace Xenon';
+
+/// How the interface looks until you change it: COSMIC's, else the journal's
+/// own colors and font.
+const defaultLook = LookSettings(
+  interfaceSize: 15,
+  glassOpacity: 0.78,
+  interfaceFont: 'Newsreader',
+);
 
 /// (minimum, maximum) for each numeric setting.
 const ranges = <String, (num, num)>{
   'text_size': (14, 32),
   'line_height': (1.3, 1.9),
   'column_width': (35, 120),
-  'frost_opacity': (0.5, 0.95),
 };
 
 class Settings {
   const Settings({
     this.textFont = defaultTextFont,
-    this.interfaceFont = defaultInterfaceFont,
     this.figuresFont = defaultFiguresFont,
     this.textSize = 20,
     this.lineHeight = 1.55,
     this.columnWidth = 65,
-    this.theme = defaultTheme,
-    this.frost = true,
-    this.frostOpacity = 0.78,
+    this.look = defaultLook,
     this.checkSpelling = true,
     this.suggestWords = true,
     this.searchByMeaning = true,
@@ -46,9 +50,6 @@ class Settings {
   /// Entries, entry dates and page headings.
   final String textFont;
 
-  /// The top bar, labels, buttons, lists.
-  final String interfaceFont;
-
   /// Numbers on the Numbers page, times and counts: where alignment matters.
   final String figuresFont;
 
@@ -57,13 +58,9 @@ class Settings {
 
   /// Characters per line of entry text.
   final int columnWidth;
-  final String theme;
 
-  /// Let the desktop show through, blurred, where the compositor supports it.
-  final bool frost;
-
-  /// How opaque the window stays when frosted (1 would hide the desktop).
-  final double frostOpacity;
+  /// The interface: colors, glass, font, size and density.
+  final LookSettings look;
 
   /// Underline words that look misspelled, and fix the plain slips as you type.
   final bool checkSpelling;
@@ -81,18 +78,13 @@ class Settings {
   /// text up past it, rather than letting it sink to the bottom.
   final bool typewriter;
 
-  Theme get colors => themes[theme] ?? themes[defaultTheme]!;
-
   Settings copyWith({
     String? textFont,
-    String? interfaceFont,
     String? figuresFont,
     int? textSize,
     double? lineHeight,
     int? columnWidth,
-    String? theme,
-    bool? frost,
-    double? frostOpacity,
+    LookSettings? look,
     bool? checkSpelling,
     bool? suggestWords,
     bool? searchByMeaning,
@@ -100,14 +92,11 @@ class Settings {
     bool? typewriter,
   }) => Settings(
     textFont: textFont ?? this.textFont,
-    interfaceFont: interfaceFont ?? this.interfaceFont,
     figuresFont: figuresFont ?? this.figuresFont,
     textSize: textSize ?? this.textSize,
     lineHeight: lineHeight ?? this.lineHeight,
     columnWidth: columnWidth ?? this.columnWidth,
-    theme: theme ?? this.theme,
-    frost: frost ?? this.frost,
-    frostOpacity: frostOpacity ?? this.frostOpacity,
+    look: look ?? this.look,
     checkSpelling: checkSpelling ?? this.checkSpelling,
     suggestWords: suggestWords ?? this.suggestWords,
     searchByMeaning: searchByMeaning ?? this.searchByMeaning,
@@ -124,14 +113,11 @@ class Settings {
     double round2(num value) => (value * 100).round() / 100;
     return Settings._unchecked(
       textFont: textFont,
-      interfaceFont: interfaceFont,
       figuresFont: figuresFont,
       textSize: clamp('text_size', textSize).round(),
       lineHeight: round2(clamp('line_height', lineHeight)),
       columnWidth: clamp('column_width', columnWidth).round(),
-      theme: themes.containsKey(theme) ? theme : defaultTheme,
-      frost: frost,
-      frostOpacity: round2(clamp('frost_opacity', frostOpacity)),
+      look: look,
       checkSpelling: checkSpelling,
       suggestWords: suggestWords,
       searchByMeaning: searchByMeaning,
@@ -142,14 +128,11 @@ class Settings {
 
   const Settings._unchecked({
     required this.textFont,
-    required this.interfaceFont,
     required this.figuresFont,
     required this.textSize,
     required this.lineHeight,
     required this.columnWidth,
-    required this.theme,
-    required this.frost,
-    required this.frostOpacity,
+    required this.look,
     required this.checkSpelling,
     required this.suggestWords,
     required this.searchByMeaning,
@@ -159,14 +142,11 @@ class Settings {
 
   Map<String, Object> toJson() => {
     'text_font': textFont,
-    'interface_font': interfaceFont,
     'figures_font': figuresFont,
     'text_size': textSize,
     'line_height': lineHeight,
     'column_width': columnWidth,
-    'theme': theme,
-    'frost': frost,
-    'frost_opacity': frostOpacity,
+    'look': look.toJson(),
     'check_spelling': checkSpelling,
     'suggest_words': suggestWords,
     'search_by_meaning': searchByMeaning,
@@ -188,14 +168,11 @@ class Settings {
 
     return Settings(
       textFont: read('text_font', defaults.textFont),
-      interfaceFont: read('interface_font', defaults.interfaceFont),
       figuresFont: read('figures_font', read('detail_font', defaults.figuresFont)),
       textSize: read('text_size', defaults.textSize),
       lineHeight: read('line_height', defaults.lineHeight),
       columnWidth: read('column_width', defaults.columnWidth),
-      theme: read('theme', defaults.theme),
-      frost: read('frost', defaults.frost),
-      frostOpacity: read('frost_opacity', defaults.frostOpacity),
+      look: LookSettings.fromJson(record['look'], defaults: _olderLook(record)),
       checkSpelling: read('check_spelling', defaults.checkSpelling),
       suggestWords: read('suggest_words', defaults.suggestWords),
       searchByMeaning: read('search_by_meaning', defaults.searchByMeaning),
@@ -204,6 +181,19 @@ class Settings {
     ).clamped();
   }
 }
+
+/// The look as the journal saved it before it shared cosmic_kit's settings, so
+/// that a theme you had chosen is still there when you turn from COSMIC's.
+LookSettings _olderLook(Map<String, Object?> record) => LookSettings.fromJson({
+  'theme': record['theme'],
+  'interfaceFont': record['interface_font'],
+  'glass': record['frost'],
+  // It could be any amount then, and is one of a few steps now.
+  if (record['frost_opacity'] case final num opacity)
+    'glassOpacity': glassOpacities.reduce(
+      (a, b) => (a - opacity).abs() <= (b - opacity).abs() ? a : b,
+    ),
+}, defaults: defaultLook);
 
 Settings loadSettings(String vaultRoot) {
   try {

@@ -14,6 +14,7 @@ library;
 
 import 'dart:async';
 
+import 'package:cosmic_kit/cosmic_kit.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
@@ -24,12 +25,10 @@ import '../core/meaning.dart' show MeaningMatch;
 import '../core/search.dart';
 import 'app_state.dart';
 import 'format.dart';
-import 'look.dart';
 import 'meaning_search.dart';
 import 'palette.dart' show marked;
 import 'shell.dart';
 import 'typography.dart';
-import 'widgets.dart';
 
 const sidebarWidth = 300.0;
 
@@ -97,7 +96,7 @@ class _UnlockPanelState extends State<_UnlockPanel> {
           Text(
             'Your entries are locked. Writing works without the passphrase; reading '
             'them needs it.',
-            style: look.type.caption,
+            style: look.type.small,
           ),
           const SizedBox(height: 18),
           Focus(
@@ -112,7 +111,7 @@ class _UnlockPanelState extends State<_UnlockPanel> {
               child: PlainField(
                 controller: _passphrase,
                 focusNode: widget.app.unlockFocus,
-                style: look.type.label,
+                style: look.type.text,
                 hint: 'Passphrase',
                 obscure: true,
                 onSubmitted: (_) => _unlock(),
@@ -121,7 +120,7 @@ class _UnlockPanelState extends State<_UnlockPanel> {
           ),
           if (_error != null) ...[
             const SizedBox(height: 8),
-            Text(_error!, style: look.type.caption.copyWith(color: look.colors.ink)),
+            Text(_error!, style: look.type.small.copyWith(color: look.colors.ink)),
           ],
           const SizedBox(height: 14),
           Toggle(
@@ -130,7 +129,11 @@ class _UnlockPanelState extends State<_UnlockPanel> {
             onChanged: (on) => setState(() => _remember = on),
           ),
           const SizedBox(height: 16),
-          Button(_busy ? 'Unlocking…' : 'Unlock', primary: true, onTap: _busy ? null : _unlock),
+          Button(
+            _busy ? 'Unlocking…' : 'Unlock',
+            kind: ButtonKind.primary,
+            onTap: _busy ? null : _unlock,
+          ),
         ],
       ),
     );
@@ -157,7 +160,11 @@ class _Underlined extends StatelessWidget {
 
 /// A row of the list: a heading (a month, or "Close in meaning"), or an entry.
 sealed class _Row {
-  double get height;
+  /// Every row's height is known without laying it out, so the list can be
+  /// scrolled to any of them.
+  double heightIn(Look look);
+
+  static double lineOf(TextStyle style) => style.fontSize! * style.height!;
 }
 
 class _HeadingRow extends _Row {
@@ -166,7 +173,9 @@ class _HeadingRow extends _Row {
   final String title;
 
   @override
-  double get height => 38;
+  double heightIn(Look look) => _above + _Row.lineOf(look.type.caps) + 6;
+
+  static const _above = 16.0;
 }
 
 class _EntryRow extends _Row {
@@ -178,7 +187,15 @@ class _EntryRow extends _Row {
   final int? passageStart;
 
   @override
-  double get height => 58;
+  double heightIn(Look look) =>
+      _Row.lineOf(look.type.text) + _Row.lineOf(look.type.small) + 2 * paddingIn(look) + 5;
+
+  /// The room above and below the words.
+  static double paddingIn(Look look) => switch (look.density) {
+    Density.compact => 6,
+    Density.standard => 9,
+    Density.spacious => 13,
+  };
 }
 
 class _EntryList extends StatefulWidget {
@@ -225,7 +242,6 @@ class _EntryListState extends State<_EntryList> {
 
   /// Each entry's row, and where that row starts, for keyboard movement.
   final _rowOf = <String, int>{};
-  List<double> _offsets = const [];
 
   /// The entry the arrow keys have reached; Enter opens it.
   String? _cursor;
@@ -369,15 +385,15 @@ class _EntryListState extends State<_EntryList> {
 
     _listed = [..._found, for (final (entry, _) in close) entry];
     _closeCount = close.length;
-    var at = 0.0;
-    _offsets = [for (final row in rows) (at += row.height) - row.height];
     _rows = rows;
   }
 
   void _reveal(String entryId) {
     final index = _rowOf[entryId];
     if (index == null || !_scroll.hasClients) return;
-    final top = _offsets[index], bottom = top + _rows[index].height;
+    final look = Look.of(context);
+    final top = _rows.take(index).fold(0.0, (sum, row) => sum + row.heightIn(look));
+    final bottom = top + _rows[index].heightIn(look);
     final view = _scroll.position.viewportDimension;
     if (top < _scroll.offset) {
       _scroll.jumpTo(top);
@@ -461,7 +477,7 @@ class _EntryListState extends State<_EntryList> {
               child: PlainField(
                 controller: app.shell.sidebarQuery,
                 focusNode: app.shell.sidebarSearchFocus,
-                style: look.type.label,
+                style: look.type.text,
                 hint: 'Search every entry',
               ),
             ),
@@ -473,7 +489,7 @@ class _EntryListState extends State<_EntryList> {
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 6),
             child: Text(
               _summary(journal.entries, journal.unreadable.length),
-              style: look.type.caption,
+              style: look.type.small,
             ),
           ),
         if (_filter case final filter?)
@@ -482,13 +498,10 @@ class _EntryListState extends State<_EntryList> {
             child: Wrap(
               spacing: 10,
               children: [
-                Text(
-                  _filterLabel(filter),
-                  style: look.type.caption.copyWith(color: look.colors.ink),
-                ),
+                Text(_filterLabel(filter), style: look.type.small.copyWith(color: look.colors.ink)),
                 TextLink(
                   'Show all',
-                  style: look.type.caption,
+                  style: look.type.small,
                   onTap: () => app.shell.filterList(null),
                 ),
               ],
@@ -499,7 +512,7 @@ class _EntryListState extends State<_EntryList> {
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
             child: Text(
               _whyNoneRelated(entry),
-              style: look.type.caption.copyWith(color: look.colors.faint),
+              style: look.type.small.copyWith(color: look.colors.faint),
             ),
           ),
         Expanded(
@@ -564,10 +577,10 @@ class _EntryListState extends State<_EntryList> {
       controller: _scroll,
       padding: const EdgeInsets.only(bottom: 24),
       itemCount: _rows.length,
-      itemExtentBuilder: (index, _) => index < _rows.length ? _rows[index].height : null,
+      itemExtentBuilder: (index, _) => index < _rows.length ? _rows[index].heightIn(look) : null,
       itemBuilder: (context, index) => switch (_rows[index]) {
         _HeadingRow(:final title) => Padding(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+          padding: const EdgeInsets.fromLTRB(16, _HeadingRow._above, 16, 0),
           child: CapsText(title, style: look.type.caps),
         ),
         _EntryRow(:final entry, :final passageStart) => _EntryTile(
@@ -630,10 +643,10 @@ class _EntryTile extends StatelessWidget {
         onTap: onTap,
         child: Container(
           margin: const EdgeInsets.symmetric(horizontal: 8),
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 9),
+          padding: EdgeInsets.symmetric(horizontal: 8, vertical: _EntryRow.paddingIn(look)),
           decoration: BoxDecoration(
             color: open ? colors.mark : null,
-            borderRadius: BorderRadius.circular(6),
+            borderRadius: BorderRadius.circular(look.corners.field),
             border: cursor ? Border.all(color: colors.detail) : null,
           ),
           child: Column(
@@ -644,13 +657,13 @@ class _EntryTile extends StatelessWidget {
                   // With a large interface font the time gives way first.
                   Text(
                     passageStart == null ? dayName(wall, today) : plainDate(wall),
-                    style: look.type.label,
+                    style: look.type.text,
                   ),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
                       clockTime(wall),
-                      style: look.type.caption.copyWith(color: colors.faint),
+                      style: look.type.small.copyWith(color: colors.faint),
                       maxLines: 1,
                       overflow: TextOverflow.clip,
                       softWrap: false,
@@ -658,7 +671,7 @@ class _EntryTile extends StatelessWidget {
                   ),
                   Text(
                     thousands(entry.words),
-                    style: look.type.figureSmall.copyWith(color: colors.faint),
+                    style: JournalType.of(context).figureSmall.copyWith(color: colors.faint),
                   ),
                 ],
               ),
@@ -669,7 +682,7 @@ class _EntryTile extends StatelessWidget {
                       ? preview
                       : (entry.trackers.isEmpty ? '(empty)' : '(form only)'),
                   spans,
-                  look.type.caption,
+                  look.type.small,
                   colors.mark,
                   colors.ink,
                 ),

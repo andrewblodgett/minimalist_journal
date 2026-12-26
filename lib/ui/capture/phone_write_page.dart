@@ -3,14 +3,14 @@
 /// them. At the foot: a notice or why sending failed, and the word count.
 library;
 
+import 'package:cosmic_kit/cosmic_kit.dart';
 import 'package:flutter/widgets.dart';
 
 import '../../core/dates.dart';
 import '../../core/geo.dart';
 import '../form_fields.dart';
 import '../format.dart';
-import '../look.dart';
-import '../widgets.dart';
+import '../typography.dart';
 import 'capture_session.dart';
 
 class PhoneWritePage extends StatelessWidget {
@@ -40,7 +40,7 @@ class PhoneWritePage extends StatelessWidget {
           Expanded(
             child: SingleChildScrollView(
               padding: const EdgeInsets.fromLTRB(24, 28, 24, 0),
-              child: _page(look),
+              child: _page(look, JournalType.of(context)),
             ),
           ),
           _Foot(session: session),
@@ -49,7 +49,7 @@ class PhoneWritePage extends StatelessWidget {
     );
   }
 
-  Widget _page(Look look) {
+  Widget _page(Look look, JournalType type) {
     final prompt = session.prompt;
     final fields = session.form.active;
     return Column(
@@ -58,22 +58,22 @@ class PhoneWritePage extends StatelessWidget {
         Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Expanded(child: Text(fullDate(session.started.wall), style: look.type.heading)),
+            Expanded(child: Text(fullDate(session.started.wall), style: type.heading)),
             const SizedBox(width: 16),
             Button('Done', onTap: session.pageIsBlank ? null : _done),
           ],
         ),
         const SizedBox(height: 6),
-        Text(_stamp(), style: look.type.caption),
+        Text(_stamp(), style: look.type.small),
         if (prompt != null && prompt.isNotEmpty) ...[
           const SizedBox(height: 22),
-          Text(prompt, style: look.type.lead.copyWith(fontStyle: FontStyle.italic)),
+          Text(prompt, style: type.lead.copyWith(fontStyle: FontStyle.italic)),
         ],
         const SizedBox(height: 26),
         PlainField(
           controller: session.controller,
           focusNode: session.focus,
-          style: look.type.body,
+          style: type.body,
           maxLines: null,
           autofocus: true,
           hint: 'Begin anywhere.',
@@ -125,12 +125,12 @@ class _Foot extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
           Expanded(
-            child: Text(session.message, style: look.type.caption.copyWith(color: faint)),
+            child: Text(session.message, style: look.type.small.copyWith(color: faint)),
           ),
           const SizedBox(width: 16),
           Text(
             words == 0 ? '' : wordsLabel(words),
-            style: look.type.figureSmall.copyWith(color: faint),
+            style: JournalType.of(context).figureSmall.copyWith(color: faint),
           ),
         ],
       ),

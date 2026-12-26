@@ -1,0 +1,6 @@
+(
+    base: "#C5412EFF",
+    hover: "#C5412EFF",
+    selected_text: "#C5412EFF",
+    on: "#000000FF",
+)

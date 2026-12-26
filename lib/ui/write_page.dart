@@ -18,6 +18,7 @@ library;
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:cosmic_kit/cosmic_kit.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
@@ -32,11 +33,10 @@ import 'content_column.dart';
 import 'editor_session.dart';
 import 'form_fields.dart';
 import 'format.dart';
-import 'look.dart';
 import 'map_view.dart';
 import 'shell.dart';
 import 'sidebar.dart';
-import 'widgets.dart';
+import 'typography.dart';
 import 'writing_aids.dart';
 
 class WritePage extends StatefulWidget {
@@ -203,7 +203,7 @@ class _WritePageState extends State<WritePage> with SingleTickerProviderStateMix
                   if (!focused) _hideSoon();
                 },
                 child: ColoredBox(
-                  color: Look.of(context).colors.ground,
+                  color: Look.of(context).colors.panel,
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
@@ -312,7 +312,7 @@ class _EditorPaneState extends State<_EditorPane> {
     child: ListenableBuilder(
       listenable: editor,
       builder: (context, text) =>
-          JournalScrollbar(controller: _scroll, hidden: editor.typing, child: text!),
+          QuietScrollbar(controller: _scroll, hidden: editor.typing, child: text!),
       child: text,
     ),
   );
@@ -344,7 +344,7 @@ class _EditorPaneState extends State<_EditorPane> {
   @override
   Widget build(BuildContext context) {
     final look = Look.of(context);
-    final columnWidth = contentWidth(look);
+    final columnWidth = contentWidth(context);
     return Column(
       children: [
         Expanded(
@@ -443,7 +443,7 @@ class _EditorPaneState extends State<_EditorPane> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const SizedBox(height: 56),
-        Text(fullDate(editor.started.wall), style: look.type.heading),
+        Text(fullDate(editor.started.wall), style: JournalType.of(context).heading),
         const SizedBox(height: 6),
         _Stamp(
           editor: editor,
@@ -453,7 +453,7 @@ class _EditorPaneState extends State<_EditorPane> {
           const SizedBox(height: 4),
           Text(
             'Read only: an entry can be changed for a day after it is started.',
-            style: look.type.caption.copyWith(color: look.colors.faint),
+            style: look.type.small.copyWith(color: look.colors.faint),
           ),
         ],
         if (_fixingLocation && !readOnly)
@@ -468,14 +468,14 @@ class _EditorPaneState extends State<_EditorPane> {
           ),
         if (prompt != null && prompt.isNotEmpty) ...[
           const SizedBox(height: 22),
-          Text(prompt, style: look.type.lead.copyWith(fontStyle: FontStyle.italic)),
+          Text(prompt, style: JournalType.of(context).lead.copyWith(fontStyle: FontStyle.italic)),
         ],
         const SizedBox(height: 26),
         PlainField(
           editableKey: _text,
           controller: editor.controller,
           focusNode: editor.focus,
-          style: look.type.body,
+          style: JournalType.of(context).body,
           maxLines: null,
           autofocus: true,
           hint: editor.entry == null ? 'Begin anywhere.' : null,
@@ -521,7 +521,7 @@ class _Stamp extends StatelessWidget {
     final entry = editor.entry;
     final location = editor.location;
     final place = entry?.place;
-    final caption = look.type.caption;
+    final caption = look.type.small;
     final String where;
     if (location != null) {
       where = '${coordinatesLabel(location)} · ${sourceLabel(location)}';
@@ -616,13 +616,13 @@ class _LocationEditorState extends State<_LocationEditor> {
               width: 280,
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
               decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(5),
+                borderRadius: BorderRadius.circular(look.corners.field),
                 border: Border.all(color: look.colors.detail),
               ),
               child: PlainField(
                 controller: _text,
                 focusNode: _focus,
-                style: look.type.figure,
+                style: JournalType.of(context).figure,
                 hint: 'latitude, longitude',
                 onSubmitted: (_) => _save(),
               ),
@@ -633,7 +633,7 @@ class _LocationEditorState extends State<_LocationEditor> {
             _invalid
                 ? 'Write it as latitude, longitude, such as 40.0150, −105.2705.'
                 : 'Paste coordinates from a map app, type them, or click the map.',
-            style: look.type.caption.copyWith(color: _invalid ? look.colors.ink : null),
+            style: look.type.small.copyWith(color: _invalid ? look.colors.ink : null),
           ),
           const SizedBox(height: 10),
           MapView(
@@ -649,7 +649,7 @@ class _LocationEditorState extends State<_LocationEditor> {
             spacing: 8,
             runSpacing: 8,
             children: [
-              Button('Save', primary: true, onTap: _save),
+              Button('Save', kind: ButtonKind.primary, onTap: _save),
               if (home != null)
                 Button('Use home', onTap: () => widget.onDone(home.withSource(Location.home))),
               Button('Cancel', onTap: () => widget.onDone(null)),
@@ -697,7 +697,7 @@ class _FindBarState extends State<_FindBar> {
 
   @override
   Widget build(BuildContext context) {
-    final look = Look.of(context);
+    final look = Look.of(context).on(Surface.raised);
     final editor = widget.app.editor;
     final count = editor.matches.length;
     final String result;
@@ -714,7 +714,7 @@ class _FindBarState extends State<_FindBar> {
         padding: const EdgeInsets.symmetric(horizontal: 5),
         child: Text(
           glyph,
-          style: look.type.label.copyWith(
+          style: look.type.text.copyWith(
             color: onTap == null
                 ? look.colors.faint
                 : (hovered || focused ? look.colors.ink : look.colors.detail),
@@ -722,38 +722,32 @@ class _FindBarState extends State<_FindBar> {
         ),
       ),
     );
-    return Container(
+    return SizedBox(
       width: 340,
-      padding: const EdgeInsets.fromLTRB(12, 6, 8, 6),
-      decoration: BoxDecoration(
-        color: look.colors.ground,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: look.colors.rule),
-        boxShadow: const [
-          BoxShadow(color: Color(0x26000000), blurRadius: 14, offset: Offset(0, 4)),
-        ],
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: Focus(
-              onKeyEvent: _onKey,
-              child: PlainField(
-                controller: _query,
-                focusNode: widget.app.findFocus,
-                style: look.type.label,
-                hint: 'Find in this entry',
-                onChanged: editor.setFindQuery,
+      child: Raised(
+        padding: const EdgeInsets.fromLTRB(12, 6, 8, 6),
+        child: Row(
+          children: [
+            Expanded(
+              child: Focus(
+                onKeyEvent: _onKey,
+                child: PlainField(
+                  controller: _query,
+                  focusNode: widget.app.findFocus,
+                  style: look.type.text,
+                  hint: 'Find in this entry',
+                  onChanged: editor.setFindQuery,
+                ),
               ),
             ),
-          ),
-          const SizedBox(width: 8),
-          Text(result, style: look.type.figureSmall),
-          const SizedBox(width: 4),
-          glyphButton('↑', count == 0 ? null : () => editor.nextMatch(-1)),
-          glyphButton('↓', count == 0 ? null : () => editor.nextMatch(1)),
-          glyphButton('×', widget.app.closeFind),
-        ],
+            const SizedBox(width: 8),
+            Text(result, style: JournalType(SettingsScope.of(context), look).figureSmall),
+            const SizedBox(width: 4),
+            glyphButton('↑', count == 0 ? null : () => editor.nextMatch(-1)),
+            glyphButton('↓', count == 0 ? null : () => editor.nextMatch(1)),
+            glyphButton('×', widget.app.closeFind),
+          ],
+        ),
       ),
     );
   }
@@ -770,7 +764,7 @@ class _Footer extends StatelessWidget {
   Widget build(BuildContext context) {
     final look = Look.of(context);
     final editor = app.editor, journal = app.journal;
-    final caption = look.type.caption.copyWith(color: look.colors.faint);
+    final caption = look.type.small.copyWith(color: look.colors.faint);
     return ListenableBuilder(
       listenable: Listenable.merge([editor, journal]),
       builder: (context, _) {
@@ -790,15 +784,15 @@ class _Footer extends StatelessWidget {
                       'You seem to be about ${thousands(away.round())} km from home.  ',
                       style: caption,
                     ),
-                    TextLink('Update home', onTap: journal.moveHomeHere, style: look.type.caption),
+                    TextLink('Update home', onTap: journal.moveHomeHere, style: look.type.small),
                     Text('  ·  ', style: caption),
-                    TextLink('Not now', onTap: journal.notMovedHome, style: look.type.caption),
+                    TextLink('Not now', onTap: journal.notMovedHome, style: look.type.small),
                   ],
                   Expanded(
                     child: Text(
                       editor.words == 0 ? '' : wordsLabel(editor.words),
                       textAlign: TextAlign.end,
-                      style: look.type.figureSmall.copyWith(color: look.colors.faint),
+                      style: JournalType.of(context).figureSmall.copyWith(color: look.colors.faint),
                     ),
                   ),
                 ],

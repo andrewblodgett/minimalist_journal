@@ -1,53 +1,44 @@
-/// Every text style in the app comes from here, so sizes form one scale and
-/// nothing drifts. A test fails if `fontSize:` appears anywhere else in lib/ui.
+/// The text styles that are the journal's own, beside the interface's (which
+/// are cosmic_kit's, in `Look.of(context).type`): your writing and the headings
+/// over it, in the text font, and numbers, in the figures font. A test fails if
+/// `fontSize:` appears anywhere else in lib/ui.
 ///
-/// Sizes step by a ratio of 1.25 from the interface size, 15 px:
+/// They step by the same ratio of 1.25 from the interface size, 15 px unless
+/// changed:
 ///
-///     caption 12   label 15   lead 18.75   heading 23.4   figureLarge 29.3   display 36.6
+///     lead 18.75   heading 23.4   figureLarge 29.3   display 36.6
 ///
 /// The entry text is the exception: its size is yours (Settings, or Ctrl+= and
-/// Ctrl+-). Hierarchy comes from size, italics, spaced capitals and the theme's
-/// three inks (ink, detail, faint), never from bold.
+/// Ctrl+-). Hierarchy comes from size, italics, spaced capitals and the
+/// palette's three inks (ink, detail, faint), never from bold.
 library;
 
 import 'dart:math' as math;
 
+import 'package:cosmic_kit/cosmic_kit.dart';
 import 'package:flutter/widgets.dart';
 
 import '../core/fonts.dart';
 import '../core/settings.dart';
-import 'look.dart';
-import 'themes.dart';
 
-const interfaceSize = 15.0;
-const scaleRatio = 1.25;
-
-/// The size [steps] steps up (or down, if negative) the scale from 15 px.
-double scaleStep(int steps) => interfaceSize * math.pow(scaleRatio, steps);
-
-class TypeScale {
-  TypeScale(Settings settings, ThemeColors colors)
+class JournalType {
+  JournalType(Settings settings, Look look)
     : body = _style(
         settings.textFont,
         settings.textSize.toDouble(),
-        colors.ink,
+        look.colors.ink,
         height: settings.lineHeight,
       ),
-      display = _style(settings.textFont, scaleStep(4), colors.ink, height: 1.15),
-      heading = _style(settings.textFont, scaleStep(2), colors.ink, height: 1.25),
-      lead = _style(settings.textFont, scaleStep(1), colors.detail, height: 1.4),
-      label = _style(settings.interfaceFont, scaleStep(0), colors.ink, height: 1.3),
-      caption = _style(settings.interfaceFont, scaleStep(-1), colors.detail, height: 1.3),
-      caps = _style(
-        settings.interfaceFont,
-        scaleStep(-1),
-        colors.detail,
-        height: 1.3,
-        letterSpacing: 1.1,
-      ),
-      figure = _figures(settings.figuresFont, scaleStep(0), colors.ink),
-      figureSmall = _figures(settings.figuresFont, scaleStep(-1), colors.detail),
-      figureLarge = _figures(settings.figuresFont, scaleStep(3), colors.ink);
+      display = _style(settings.textFont, _step(look, 4), look.colors.ink, height: 1.15),
+      heading = _style(settings.textFont, _step(look, 2), look.colors.ink, height: 1.25),
+      lead = _style(settings.textFont, _step(look, 1), look.colors.detail, height: 1.4),
+      figure = _figures(settings.figuresFont, _step(look, 0), look.colors.ink),
+      figureSmall = _figures(settings.figuresFont, _step(look, -1), look.colors.detail),
+      figureLarge = _figures(settings.figuresFont, _step(look, 3), look.colors.ink);
+
+  /// The styles for things drawn where [context] is.
+  static JournalType of(BuildContext context) =>
+      JournalType(SettingsScope.of(context), Look.of(context));
 
   /// Entry text, at your size and line height.
   final TextStyle body;
@@ -61,15 +52,6 @@ class TypeScale {
   /// A line under a heading: an entry's prompt, a section's explanation.
   final TextStyle lead;
 
-  /// The interface: tabs, buttons, list rows, settings.
-  final TextStyle label;
-
-  /// Secondary interface text: hints, places, explanations.
-  final TextStyle caption;
-
-  /// Section names and small headings, set in spaced capitals (see [CapsText]).
-  final TextStyle caps;
-
   /// Numbers where columns must line up: counts, times, key names.
   final TextStyle figure;
   final TextStyle figureSmall;
@@ -77,20 +59,19 @@ class TypeScale {
   /// The headline numbers of the Numbers page.
   final TextStyle figureLarge;
 
-  static TextStyle _style(
-    String family,
-    double size,
-    Color color, {
-    required double height,
-    double letterSpacing = 0,
-  }) => TextStyle(
-    fontFamily: family,
-    fontFamilyFallback: [?bundledFont(family)?.extendedFamily],
-    fontSize: size,
-    height: height,
-    letterSpacing: letterSpacing,
-    color: color,
-  );
+  /// The size [steps] steps up (or down, if negative) from the interface's.
+  static double _step(Look look, int steps) =>
+      look.type.text.fontSize! * math.pow(scaleRatio, steps);
+
+  static TextStyle _style(String family, double size, Color color, {required double height}) =>
+      TextStyle(
+        fontFamily: family,
+        fontFamilyFallback: extendedFamilies(family),
+        fontSize: size,
+        height: height,
+        letterSpacing: 0,
+        color: color,
+      );
 
   static TextStyle _figures(String family, double size, Color color) => _style(
     family,
@@ -100,16 +81,15 @@ class TypeScale {
   ).copyWith(fontFeatures: const [FontFeature.tabularFigures()]);
 }
 
-/// Text in spaced capitals: section names and small headings.
-class CapsText extends StatelessWidget {
-  const CapsText(this.text, {super.key, this.style});
+/// Hands the journal's settings down the widget tree.
+class SettingsScope extends InheritedWidget {
+  const SettingsScope({super.key, required this.settings, required super.child});
 
-  final String text;
+  final Settings settings;
 
-  /// The scale's [TypeScale.caps] when not given.
-  final TextStyle? style;
+  static Settings of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<SettingsScope>()!.settings;
 
   @override
-  Widget build(BuildContext context) =>
-      Text(text.toUpperCase(), style: style ?? Look.of(context).type.caps);
+  bool updateShouldNotify(SettingsScope oldWidget) => settings != oldWidget.settings;
 }

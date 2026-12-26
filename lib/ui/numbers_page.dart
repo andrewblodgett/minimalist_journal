@@ -8,6 +8,7 @@ library;
 
 import 'dart:math' as math;
 
+import 'package:cosmic_kit/cosmic_kit.dart';
 import 'package:flutter/widgets.dart';
 
 import '../core/dates.dart';
@@ -21,13 +22,11 @@ import 'app_state.dart';
 import 'charts.dart';
 import 'content_column.dart';
 import 'format.dart';
-import 'look.dart';
 import 'map_view.dart';
 import 'report_keeper.dart';
 import 'shell.dart';
 import 'tips.dart';
 import 'typography.dart';
-import 'widgets.dart';
 
 const _noteWidth = 600.0;
 const _topWordsShown = 20;
@@ -109,9 +108,9 @@ class _NumbersPageState extends State<NumbersPage> {
                 crossAxisAlignment: CrossAxisAlignment.baseline,
                 textBaseline: TextBaseline.alphabetic,
                 children: [
-                  Text('Numbers', style: look.type.heading),
+                  Text('Numbers', style: JournalType.of(context).heading),
                   const SizedBox(width: 16),
-                  if (app.reports.updating) Text('counting again…', style: look.type.caption),
+                  if (app.reports.updating) Text('counting again…', style: look.type.small),
                 ],
               ),
               const SizedBox(height: 28),
@@ -156,7 +155,7 @@ class _Message extends StatelessWidget {
     child: Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text(text, style: Look.of(context).type.lead),
+        Text(text, style: JournalType.of(context).lead),
         if (action != null) ...[const SizedBox(height: 14), action!],
       ],
     ),
@@ -197,7 +196,7 @@ class _Note extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ConstrainedBox(
     constraints: const BoxConstraints(maxWidth: _noteWidth),
-    child: Text(text, style: Look.of(context).type.caption),
+    child: Text(text, style: Look.of(context).type.small),
   );
 }
 
@@ -269,9 +268,9 @@ class _Headline extends StatelessWidget {
               Text(
                 'The longest entry is ${wordsLabel(longest.words)}, from '
                 '${fullDate(longest.created.wall)}.',
-                style: look.type.caption,
+                style: look.type.small,
               ),
-              TextLink('Open it', onTap: () => app.openEntry(longest), style: look.type.caption),
+              TextLink('Open it', onTap: () => app.openEntry(longest), style: look.type.small),
             ],
           ),
         ],
@@ -290,13 +289,12 @@ class _Figure extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final look = Look.of(context);
     final figure = SizedBox(
       width: 220,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(value, style: look.type.figureLarge),
+          Text(value, style: JournalType.of(context).figureLarge),
           const SizedBox(height: 2),
           CapsText(label),
         ],
@@ -401,7 +399,7 @@ class _Year extends StatelessWidget {
                     Expanded(
                       child: Text(
                         '${thousands(daysWritten)} days written, ${wordsLabel(yearWords)}',
-                        style: look.type.caption,
+                        style: look.type.small,
                       ),
                     ),
                     const ShadeKey(),
@@ -593,7 +591,7 @@ class _TrackerSummary extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(title, style: look.type.label),
+          Text(title, style: look.type.text),
           const SizedBox(height: 8),
           switch (summary) {
             CheckboxSummary() => _Checks(summary as CheckboxSummary),
@@ -634,7 +632,7 @@ class _Checks extends StatelessWidget {
           decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(2)),
         ),
         const SizedBox(width: 6),
-        Text(label, style: look.type.caption),
+        Text(label, style: look.type.small),
       ],
     );
 
@@ -648,12 +646,12 @@ class _Checks extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('${(summary.share * 100).round()}%', style: look.type.figureLarge),
+              Text('${(summary.share * 100).round()}%', style: JournalType.of(context).figureLarge),
               Text(
                 'checked on ${thousands(summary.checked.length)} of the '
                 '${thousands(summary.written.length)} days you wrote since '
                 '${plainDate(summary.since)}',
-                style: look.type.caption,
+                style: look.type.small,
               ),
             ],
           ),
@@ -706,7 +704,7 @@ class _Values extends StatelessWidget {
             'from ${value(summary.lowest)} to ${value(summary.highest)}.'
             '${summary.daily.length >= ValueLine.smoothFrom ? ' Each dot is a day; the line '
                       'follows the average of the week around it.' : ''}',
-            style: look.type.caption,
+            style: look.type.small,
           ),
           const SizedBox(height: 10),
           ValueLine(
@@ -726,9 +724,9 @@ class _Values extends StatelessWidget {
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text(plainDate(summary.daily.first.$1), style: axisStyle(look)),
+                  Text(plainDate(summary.daily.first.$1), style: axisStyle(context)),
                   if (summary.daily.length > 1)
-                    Text(plainDate(summary.daily.last.$1), style: axisStyle(look)),
+                    Text(plainDate(summary.daily.last.$1), style: axisStyle(context)),
                 ],
               ),
             ),
@@ -776,7 +774,7 @@ class _Answers extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('Answered on ${_days(summary.answeredDays)}. The latest:', style: look.type.caption),
+        Text('Answered on ${_days(summary.answeredDays)}. The latest:', style: look.type.small),
         const SizedBox(height: 6),
         for (final (day, answer) in summary.recent)
           Padding(
@@ -784,8 +782,11 @@ class _Answers extends StatelessWidget {
             child: Text.rich(
               TextSpan(
                 children: [
-                  TextSpan(text: '${plainDate(day)}   ', style: look.type.figureSmall),
-                  TextSpan(text: answer, style: look.type.label),
+                  TextSpan(
+                    text: '${plainDate(day)}   ',
+                    style: JournalType.of(context).figureSmall,
+                  ),
+                  TextSpan(text: answer, style: look.type.text),
                 ],
               ),
             ),
@@ -835,7 +836,7 @@ class _BarRow extends StatelessWidget {
                 width: _wordColumn,
                 child: Text(
                   label,
-                  style: look.type.label.copyWith(color: hovered ? look.colors.ink : null),
+                  style: look.type.text.copyWith(color: hovered ? look.colors.ink : null),
                   overflow: TextOverflow.ellipsis,
                 ),
               ),
@@ -851,7 +852,11 @@ class _BarRow extends StatelessWidget {
               SizedBox(width: room * (1 - fraction) + 12),
               SizedBox(
                 width: _countColumn,
-                child: Text(thousands(count), style: look.type.figure, textAlign: TextAlign.right),
+                child: Text(
+                  thousands(count),
+                  style: JournalType.of(context).figure,
+                  textAlign: TextAlign.right,
+                ),
               ),
             ],
           );
@@ -930,7 +935,7 @@ class _NewWords extends StatelessWidget {
           runSpacing: 4,
           children: [
             for (final stat in fresh.take(_newWordsShown))
-              TextLink(stat.word, style: look.type.label, onTap: () => onWord(stat.word)),
+              TextLink(stat.word, style: look.type.text, onTap: () => onWord(stat.word)),
           ],
         ),
       ],
@@ -956,7 +961,7 @@ class _WordOverTime extends StatelessWidget {
     final summary = Text(
       '“$word”: $times, first on ${fullDate(stat.firstUsed.wall)}, '
       'last on ${fullDate(stat.lastUsed.wall)}.',
-      style: look.type.label,
+      style: look.type.text,
     );
     if (usage == null || usage.isEmpty) return summary;
     return LayoutBuilder(
@@ -1047,8 +1052,8 @@ class _Vocabulary extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.baseline,
               textBaseline: TextBaseline.alphabetic,
               children: [
-                SizedBox(width: 300, child: Text(name, style: look.type.caption)),
-                Flexible(child: Text(value, style: look.type.figure)),
+                SizedBox(width: 300, child: Text(name, style: look.type.small)),
+                Flexible(child: Text(value, style: JournalType.of(context).figure)),
               ],
             ),
           ),
@@ -1141,13 +1146,13 @@ class _Law extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(title, style: look.type.label),
+          Text(title, style: look.type.text),
           const SizedBox(height: 10),
           plot,
           const SizedBox(height: 6),
-          Text(formula, style: look.type.figureSmall),
+          Text(formula, style: JournalType.of(context).figureSmall),
           const SizedBox(height: 6),
-          Text(explanation, style: look.type.caption),
+          Text(explanation, style: look.type.small),
         ],
       ),
     );

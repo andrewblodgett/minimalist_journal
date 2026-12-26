@@ -2,7 +2,7 @@
 ///
 /// They follow the same rules:
 ///
-/// - Amounts use one sequential scale of shades ([ThemeColors.shades]), from
+/// - Amounts use one sequential scale of shades ([Palette.shades]), from
 ///   the rule color for nothing to ink for the most. A chart shows a single
 ///   series, so it needs no legend; its heading names it.
 /// - Text is set in the text inks, never in a data shade.
@@ -15,12 +15,13 @@ library;
 
 import 'dart:math' as math;
 
+import 'package:cosmic_kit/cosmic_kit.dart';
 import 'package:flutter/widgets.dart';
 
 import '../core/stats.dart';
 import 'format.dart';
-import 'look.dart';
 import 'tips.dart';
+import 'typography.dart';
 
 /// One day in the calendar, and the space between neighbouring marks.
 const cellSize = 11.0;
@@ -37,8 +38,8 @@ const _barRadius = Radius.circular(2);
 
 /// The style of axis labels: small figures in the faint ink, set tight so
 /// they can be placed to the pixel.
-TextStyle axisStyle(Look look) =>
-    look.type.figureSmall.copyWith(color: look.colors.faint, height: 1);
+TextStyle axisStyle(BuildContext context) =>
+    JournalType.of(context).figureSmall.copyWith(color: Look.of(context).colors.faint, height: 1);
 
 // --- marks --------------------------------------------------------------------
 
@@ -184,7 +185,7 @@ class ColumnChart extends StatelessWidget {
       children: [
         SizedBox(
           width: rowLabelWidth - 8,
-          child: Text(thousands(most), style: axisStyle(look), textAlign: TextAlign.right),
+          child: Text(thousands(most), style: axisStyle(context), textAlign: TextAlign.right),
         ),
         const SizedBox(width: 8),
         MarkChart(size: Size(values.length * step, height), marks: marks, onTap: onTap),
@@ -252,7 +253,7 @@ class ShadeKey extends StatelessWidget {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text('less', style: look.type.caption),
+        Text('less', style: look.type.small),
         const SizedBox(width: 6),
         for (final shade in look.colors.shades)
           Padding(
@@ -267,7 +268,7 @@ class ShadeKey extends StatelessWidget {
             ),
           ),
         const SizedBox(width: 4),
-        Text('more', style: look.type.caption),
+        Text('more', style: look.type.small),
       ],
     );
   }
@@ -291,7 +292,7 @@ class PlacedLabels extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final style = axisStyle(Look.of(context));
+    final style = axisStyle(context);
     final size = style.fontSize!;
     return SizedBox(
       width: vertical ? rowLabelWidth : width,
@@ -341,7 +342,7 @@ class _LogLogPlotState extends State<LogLogPlot> {
   @override
   Widget build(BuildContext context) {
     final look = Look.of(context);
-    final frame = _PlotFrame(widget.fit, Size(widget.width, widget.height), axisStyle(look));
+    final frame = _PlotFrame(widget.fit, Size(widget.width, widget.height), axisStyle(context));
     int? pointAt(Offset position) {
       int? nearest;
       var best = 12.0;
@@ -451,7 +452,7 @@ class _LogLogPainter extends CustomPainter {
         ..strokeCap = StrokeCap.round,
     );
     for (final (index, (x, y)) in fit.points.indexed) {
-      paintDot(canvas, f.at(x, y), index == hovered ? 5 : 3.5, colors.detail, colors.ground);
+      paintDot(canvas, f.at(x, y), index == hovered ? 5 : 3.5, colors.detail, colors.panel);
     }
   }
 
@@ -574,6 +575,7 @@ class _ValueLineState extends State<ValueLine> {
           smoothed: _smoothed,
           hovered: _hovered,
           look: look,
+          axisStyle: axisStyle(context),
           labels: (_trim(widget.high), _trim(widget.low)),
           top: _top,
           bottom: widget.height - _bottom,
@@ -594,6 +596,7 @@ class _ValueLinePainter extends CustomPainter {
     required this.smoothed,
     required this.hovered,
     required this.look,
+    required this.axisStyle,
     required this.labels,
     required this.top,
     required this.bottom,
@@ -605,6 +608,7 @@ class _ValueLinePainter extends CustomPainter {
   final bool smoothed;
   final int? hovered;
   final Look look;
+  final TextStyle axisStyle;
   final (String, String) labels;
   final double top;
   final double bottom;
@@ -612,7 +616,7 @@ class _ValueLinePainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final colors = look.colors;
-    final style = axisStyle(look);
+    final style = axisStyle;
     final rule = Paint()
       ..color = colors.rule
       ..strokeWidth = 1;
@@ -647,10 +651,10 @@ class _ValueLinePainter extends CustomPainter {
     }
     if (!smoothed) {
       for (final day in days) {
-        paintDot(canvas, day, 4, colors.shades[3], colors.ground);
+        paintDot(canvas, day, 4, colors.shades[3], colors.panel);
       }
     }
-    if (index != null) paintDot(canvas, days[index], 4.5, colors.ink, colors.ground);
+    if (index != null) paintDot(canvas, days[index], 4.5, colors.ink, colors.panel);
   }
 
   @override

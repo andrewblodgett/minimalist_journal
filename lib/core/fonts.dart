@@ -69,3 +69,6 @@ BundledFont? bundledFont(String family) {
   }
   return null;
 }
+
+/// The families to try for characters [family] lacks.
+List<String> extendedFamilies(String family) => [?bundledFont(family)?.extendedFamily];

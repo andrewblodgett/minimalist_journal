@@ -1,0 +1,18 @@
+name: cosmic_kit_gallery
+description: Every part of cosmic_kit in one window.
+publish_to: 'none'
+version: 0.1.0
+
+environment:
+  sdk: ^3.14.2
+
+dependencies:
+  cosmic_kit:
+    path: ..
+  flutter:
+    sdk: flutter
+
+dev_dependencies:
+  flutter_lints: ^6.0.0
+  flutter_test:
+    sdk: flutter

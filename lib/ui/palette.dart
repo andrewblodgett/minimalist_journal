@@ -4,21 +4,20 @@
 /// the question before deleting an entry.
 library;
 
+import 'dart:math' as math;
+
+import 'package:cosmic_kit/cosmic_kit.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../core/dates.dart';
 import '../core/entry.dart';
 import '../core/search.dart';
-import '../core/themes.dart' as core;
 import 'app_state.dart';
 import 'commands.dart';
 import 'format.dart';
-import 'look.dart';
 import 'shell.dart';
-import 'top_bar.dart';
 import 'typography.dart';
-import 'widgets.dart';
 
 /// How many rows a picker lists at most.
 const _pickerRows = 60;
@@ -40,17 +39,19 @@ class SheetLayer extends StatelessWidget {
         return Stack(
           children: [
             Positioned.fill(
-              top: topBarHeight,
+              top: titleBarHeight,
               child: GestureDetector(
                 behavior: HitTestBehavior.opaque,
                 onTap: () => _dismiss(sheet),
               ),
             ),
             Positioned(
-              top: topBarHeight + 6,
+              top: titleBarHeight + 6,
               left: 0,
               right: 0,
-              child: Center(child: _sheet(sheet)),
+              child: Center(
+                child: LookScope(look: Look.of(context).on(Surface.raised), child: _sheet(sheet)),
+              ),
             ),
           ],
         );
@@ -87,16 +88,8 @@ class SheetPanel extends StatelessWidget {
       constraints: BoxConstraints(maxWidth: width),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16),
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: look.colors.ground,
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: look.colors.rule),
-            boxShadow: const [
-              BoxShadow(color: Color(0x40000000), blurRadius: 28, offset: Offset(0, 10)),
-            ],
-          ),
-          child: ClipRRect(borderRadius: BorderRadius.circular(10), child: child),
+        child: Raised(
+          child: ClipRRect(borderRadius: BorderRadius.circular(look.corners.panel), child: child),
         ),
       ),
     );
@@ -242,7 +235,7 @@ class _PickerState<T> extends State<Picker<T>> {
               child: PlainField(
                 controller: _query,
                 focusNode: _focus,
-                style: look.type.label,
+                style: look.type.text,
                 hint: widget.hint,
                 onChanged: _filter,
               ),
@@ -252,7 +245,7 @@ class _PickerState<T> extends State<Picker<T>> {
           if (_items.isEmpty)
             Padding(
               padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
-              child: Text(widget.empty, style: look.type.caption),
+              child: Text(widget.empty, style: look.type.small),
             )
           else
             ConstrainedBox(
@@ -298,15 +291,16 @@ class _PickerState<T> extends State<Picker<T>> {
                       item.title,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: look.type.label,
+                      style: look.type.text,
                     ),
                   ),
-                  if (item.detail != null) Text(item.detail!, style: look.type.figureSmall),
+                  if (item.detail != null)
+                    Text(item.detail!, style: JournalType.of(context).figureSmall),
                 ],
               ),
               if (preview != null)
                 Text.rich(
-                  marked(preview, item.spans, look.type.caption, look.colors.mark, look.colors.ink),
+                  marked(preview, item.spans, look.type.small, look.colors.mark, look.colors.ink),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
@@ -484,35 +478,38 @@ class ThemePicker extends StatefulWidget {
 }
 
 class _ThemePickerState extends State<ThemePicker> {
-  late final String _original = widget.app.journal.settings.theme;
+  late final LookSettings _original = widget.app.journal.settings.look;
 
-  void _preview(String theme) {
+  late final _looks = [
+    ('COSMIC', _original.copyWith(source: LookSource.cosmic)),
+    for (final theme in namedThemes.values)
+      (theme.label, _original.copyWith(source: LookSource.oneTheme, theme: theme.name)),
+  ];
+
+  void _preview(LookSettings look) {
     final journal = widget.app.journal;
-    journal.changeSettings(journal.settings.copyWith(theme: theme));
+    journal.changeSettings(journal.settings.copyWith(look: look));
   }
 
   @override
-  Widget build(BuildContext context) {
-    final names = core.themes.keys.toList();
-    return Picker<String>(
-      hint: 'Color theme (↑ ↓ to preview)',
-      initialIndex: names.indexOf(_original),
-      itemsFor: (query) => [
-        for (final theme in core.themes.values)
-          if (_matchesWords(theme.label, query))
-            PickerItem(theme.name, theme.label, detail: theme.name == _original ? 'current' : null),
-      ],
-      onHighlight: _preview,
-      onPick: (theme) {
-        _preview(theme);
-        _close(widget.app);
-      },
-      onDismiss: () {
-        _preview(_original);
-        _close(widget.app);
-      },
-    );
-  }
+  Widget build(BuildContext context) => Picker<LookSettings>(
+    hint: 'Color theme (↑ ↓ to preview)',
+    initialIndex: math.max(0, _looks.indexWhere((choice) => choice.$2 == _original)),
+    itemsFor: (query) => [
+      for (final (label, look) in _looks)
+        if (_matchesWords(label, query))
+          PickerItem(look, label, detail: look == _original ? 'current' : null),
+    ],
+    onHighlight: _preview,
+    onPick: (look) {
+      _preview(look);
+      _close(widget.app);
+    },
+    onDismiss: () {
+      _preview(_original);
+      _close(widget.app);
+    },
+  );
 }
 
 class CheatSheet extends StatelessWidget {
@@ -559,7 +556,7 @@ class CheatSheet extends StatelessWidget {
                               children: [
                                 Expanded(
                                   flex: 3,
-                                  child: Text(command.title, style: look.type.label),
+                                  child: Text(command.title, style: look.type.text),
                                 ),
                                 const SizedBox(width: 12),
                                 Flexible(
@@ -567,7 +564,7 @@ class CheatSheet extends StatelessWidget {
                                   child: Text(
                                     command.allKeys.map((k) => k.label).join('  '),
                                     textAlign: TextAlign.end,
-                                    style: look.type.figureSmall,
+                                    style: JournalType.of(context).figureSmall,
                                   ),
                                 ),
                               ],
@@ -611,12 +608,15 @@ class ConfirmDelete extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('Delete this entry?', style: look.type.lead.copyWith(color: look.colors.ink)),
+              Text(
+                'Delete this entry?',
+                style: JournalType.of(context).lead.copyWith(color: look.colors.ink),
+              ),
               const SizedBox(height: 6),
               Text(
                 '${entry == null ? 'It' : entryDate(entry)}, ${entry?.words ?? 0} words. '
                 'It is removed from every device at the next sync, and cannot be brought back.',
-                style: look.type.caption,
+                style: look.type.small,
               ),
               const SizedBox(height: 16),
               Row(
@@ -624,7 +624,7 @@ class ConfirmDelete extends StatelessWidget {
                 children: [
                   Button('Keep it', onTap: () => _close(app)),
                   const SizedBox(width: 8),
-                  Button('Delete', primary: true, onTap: app.deleteEntry),
+                  Button('Delete', kind: ButtonKind.primary, onTap: app.deleteEntry),
                 ],
               ),
             ],

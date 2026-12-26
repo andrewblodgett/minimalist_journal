@@ -1,7 +1,7 @@
 /// The one column every page's content sits in, so Write, Numbers and
 /// Settings line up and change width together.
 ///
-/// Its width is the writing column's: Settings → Appearance → Column width,
+/// Its width is the writing column's: Settings → Text → Column width,
 /// counted in characters of the text font at the text size, plus a margin
 /// either side. It is centred on the window rather than on the page, so it
 /// stays put when the sidebar is pinned beside it, as far as there is room.
@@ -10,18 +10,20 @@ library;
 
 import 'dart:math' as math;
 
+import 'package:cosmic_kit/cosmic_kit.dart';
 import 'package:flutter/widgets.dart';
 
 import '../core/settings.dart';
 import 'journal.dart';
-import 'look.dart';
+import 'typography.dart';
 
 /// Space either side of the content.
 const contentMargin = 48.0;
 
 /// The column's width, margins included.
-double contentWidth(Look look) =>
-    columnPixels(look.type.body, look.settings.columnWidth) + 2 * contentMargin;
+double contentWidth(BuildContext context) =>
+    columnPixels(JournalType.of(context).body, SettingsScope.of(context).columnWidth) +
+    2 * contentMargin;
 
 /// Where the column goes in a pane [paneWidth] wide whose left edge is
 /// [paneLeft] pixels from the window's: centred on the window if the pane
@@ -41,7 +43,7 @@ double contentWidth(Look look) =>
 /// [pane] the box the column is placed in.
 void dragColumnEdge(
   Journal journal,
-  Look look,
+  TextStyle body,
   RenderBox pane,
   Offset pointer, {
   double paneLeft = 0,
@@ -50,7 +52,7 @@ void dragColumnEdge(
   // Centred, the edge moves half as far as the width grows; pushed against
   // the pane's left side, as far.
   final width = math.min(2 * edge + paneLeft - pane.size.width, edge);
-  final perCharacter = columnPixels(look.type.body, 1);
+  final perCharacter = columnPixels(body, 1);
   final (least, most) = ranges['column_width']!;
   final characters = ((width - 2 * contentMargin) / perCharacter)
       .round()
@@ -122,7 +124,7 @@ class _ColumnGripState extends State<ColumnGrip> {
                 top: 12,
                 child: Text(
                   '${widget.characters} characters',
-                  style: look.type.caption,
+                  style: look.type.small,
                   softWrap: false,
                 ),
               ),
@@ -143,7 +145,7 @@ Widget placedGrip(
   required double paneWidth,
   double paneLeft = 0,
 }) {
-  final look = Look.of(pane);
+  final body = JournalType.of(pane).body;
   final edge = place.left + place.width;
   return Positioned(
     left: math.min(edge - gripWidth / 2, paneWidth - gripWidth),
@@ -154,7 +156,7 @@ Widget placedGrip(
       characters: journal.settings.columnWidth,
       onDrag: (pointer) => dragColumnEdge(
         journal,
-        look,
+        body,
         pane.findRenderObject()! as RenderBox,
         pointer,
         paneLeft: paneLeft,
@@ -180,7 +182,7 @@ class ColumnPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final columnWidth = contentWidth(Look.of(context));
+    final columnWidth = contentWidth(context);
     return LayoutBuilder(
       builder: (context, constraints) {
         final place = placeColumn(constraints.maxWidth, columnWidth);

@@ -438,8 +438,10 @@ List<Command> buildCommands(AppState app) {
       id: 'view.frost',
       title: 'Frosted glass on or off',
       group: CommandGroup.view,
-      run: () => journal.changeSettings(journal.settings.copyWith(frost: !journal.settings.frost)),
-      available: () => window.state.frostAvailable,
+      run: () => settings((s) => s.copyWith(look: s.look.copyWith(glass: !s.look.glass))),
+      // While the look is COSMIC's, so is the glass.
+      available: () =>
+          window.state.blurAvailable && !journal.settings.look.followsCosmic(app.desktop.theme),
     ),
     Command(
       id: 'view.shortcuts',

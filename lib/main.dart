@@ -3,6 +3,7 @@ library;
 
 import 'dart:io';
 
+import 'package:cosmic_kit/cosmic_kit.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
@@ -10,7 +11,6 @@ import 'core/capture.dart';
 import 'core/config.dart';
 import 'platform/phone.dart';
 import 'platform/user_fonts.dart';
-import 'platform/window.dart';
 import 'ui/app.dart';
 import 'ui/app_state.dart';
 import 'ui/capture/capture_app.dart';
@@ -40,6 +40,7 @@ Future<void> _startComputer(String bundledPrompts) async {
     editor: EditorSession(journal, words: words),
     shell: Shell(),
     window: AppWindow(),
+    desktop: DesktopThemeWatcher.standard(),
     meaning: MeaningSearch(journal, modelFolder: MeaningSearch.bundledFolder()),
     userFonts: await loadUserFonts(places.userFonts),
   );

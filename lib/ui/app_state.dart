@@ -2,10 +2,10 @@
 /// window shows, the window itself), and the actions commands run on them.
 library;
 
+import 'package:cosmic_kit/cosmic_kit.dart';
 import 'package:flutter/widgets.dart';
 
 import '../core/entry.dart';
-import '../platform/window.dart';
 import 'commands.dart';
 import 'editor_session.dart';
 import 'journal.dart';
@@ -20,9 +20,10 @@ class AppState {
     required this.editor,
     required this.shell,
     required this.window,
+    DesktopThemeWatcher? desktop,
     this.meaning,
     this.userFonts = const [],
-  }) {
+  }) : desktop = desktop ?? DesktopThemeWatcher.fixed(DesktopTheme.unknown) {
     commands = buildCommands(this);
     window.onCloseRequested = quit;
   }
@@ -31,6 +32,9 @@ class AppState {
   final EditorSession editor;
   final Shell shell;
   final AppWindow window;
+
+  /// The COSMIC desktop's theme, which the look follows.
+  final DesktopThemeWatcher desktop;
 
   /// Search by meaning, or null where the app runs without it (most tests).
   final MeaningSearch? meaning;
@@ -48,24 +52,11 @@ class AppState {
 
   final _router = KeyRouter<Command>();
 
-  /// The frost setting last sent to the window.
-  bool? _frostAsked;
-
-  /// Connect to the window, unlock with a remembered key, and start syncing.
+  /// Unlock with a remembered key, and start syncing.
   Future<void> start() async {
-    journal.addListener(_followFrostSetting);
-    await window.connect();
-    _followFrostSetting();
     await journal.unlockWithRemembered();
     journal.startSyncing();
     focusEditor();
-  }
-
-  void _followFrostSetting() {
-    final frost = journal.settings.frost;
-    if (frost == _frostAsked) return;
-    _frostAsked = frost;
-    window.setFrost(frost);
   }
 
   /// Run the command a key press belongs to, if any. Called for every key
@@ -209,7 +200,6 @@ class AppState {
   }
 
   void dispose() {
-    journal.removeListener(_followFrostSetting);
     reports.dispose();
     unlockFocus.dispose();
     findFocus.dispose();

@@ -17,6 +17,9 @@ dependencies:
   cryptography: ^2.9.0
   # SHA-1 for git blob names and name-based UUIDs (already required by `cryptography`).
   crypto: ^3.0.6
+  # The look, the window and the widgets, made to be shared with my other apps.
+  cosmic_kit:
+    path: packages/cosmic_kit
   # Linux desktop services: GeoClue (location), the Secret Service (keychain).
   dbus: ^0.8.1
   qr: ^4.0.1

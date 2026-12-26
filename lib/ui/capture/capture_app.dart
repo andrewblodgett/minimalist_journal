@@ -2,13 +2,13 @@
 /// pairing page (until the phone is paired) or the page you write on.
 library;
 
+import 'package:cosmic_kit/cosmic_kit.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
-import '../look.dart';
-import '../themes.dart';
+import '../../core/fonts.dart';
 import '../top_bar.dart';
-import '../widgets.dart';
+import '../typography.dart';
 import 'capture_session.dart';
 import 'phone_write_page.dart';
 
@@ -25,16 +25,27 @@ class CaptureApp extends StatelessWidget {
     builder: (context, _) => ValueListenableBuilder(
       valueListenable: session.settings,
       builder: (context, settings, _) {
-        final look = Look(settings);
+        // A phone has no COSMIC to follow, so then it is light or dark as the
+        // phone is.
+        final look = Look(
+          settings.look,
+          platformDark: MediaQuery.platformBrightnessOf(context) == Brightness.dark,
+          fontFallback: extendedFamilies,
+        );
         return LookScope(
           look: look,
           child: DefaultTextStyle(
-            style: look.type.label,
+            style: look.type.text,
             child: ScrollConfiguration(
-              behavior: const JournalScrollBehavior(),
+              behavior: const QuietScrollBehavior(),
               // Text selection needs an Overlay for its handles and menu, and
               // this app has no Navigator to provide one.
-              child: Overlay.wrap(child: _Screen(session: session)),
+              child: Overlay.wrap(
+                child: SettingsScope(
+                  settings: settings,
+                  child: _Screen(session: session),
+                ),
+              ),
             ),
           ),
         );
@@ -79,7 +90,7 @@ class _Screen extends StatelessWidget {
   }
 
   /// Android's status and navigation bars in the theme's colors.
-  static SystemUiOverlayStyle _systemBars(ThemeColors colors) {
+  static SystemUiOverlayStyle _systemBars(Palette colors) {
     final icons = colors.isDark ? Brightness.light : Brightness.dark;
     return SystemUiOverlayStyle(
       statusBarColor: const Color(0x00000000),
@@ -102,7 +113,7 @@ class PhoneBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final look = Look.of(context);
     return SizedBox(
-      height: topBarHeight,
+      height: titleBarHeight,
       child: Stack(
         children: [
           ListenableBuilder(
@@ -128,7 +139,7 @@ class PhoneBar extends StatelessWidget {
                           session.sendStatus,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: look.type.caption.copyWith(
+                          style: look.type.small.copyWith(
                             color: hovered || focused ? look.colors.ink : look.colors.faint,
                           ),
                         ),
@@ -167,31 +178,31 @@ class PairPage extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('Journal', style: look.type.display),
+          Text('Journal', style: JournalType.of(context).display),
           const SizedBox(height: 12),
           Text(
             'Pair this phone with your journal. On your computer, open Settings and '
             'choose “Show the pairing code” under Phone, then scan it here.',
-            style: look.type.lead,
+            style: JournalType.of(context).lead,
           ),
           const SizedBox(height: 28),
           Button(
             'Scan the pairing code',
-            primary: true,
+            kind: ButtonKind.primary,
             onTap: checking ? null : session.scanPairingCode,
           ),
           const SizedBox(height: 14),
           if (checking)
-            Text('Checking the journal on GitHub…', style: look.type.caption)
+            Text('Checking the journal on GitHub…', style: look.type.small)
           else if (problem != null)
-            Text(problem, style: look.type.caption.copyWith(color: look.colors.ink)),
+            Text(problem, style: look.type.small.copyWith(color: look.colors.ink)),
           const SizedBox(height: 36),
           const Hairline(),
           const SizedBox(height: 14),
           Text(
             'No camera? Choose “Write a pairing file” on the computer instead, copy the file '
             'to this phone, and choose it here.',
-            style: look.type.caption,
+            style: look.type.small,
           ),
           const SizedBox(height: 10),
           Button('Use a pairing file', onTap: checking ? null : session.choosePairingFile),
@@ -199,7 +210,7 @@ class PairPage extends StatelessWidget {
           Text(
             'This phone will only ever add entries. Each one is encrypted before it is '
             'saved, so reading them stays on your computer.',
-            style: look.type.caption,
+            style: look.type.small,
           ),
         ],
       ),

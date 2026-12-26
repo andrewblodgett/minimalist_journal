@@ -1,0 +1,32 @@
+// The app draws its own title bar and frame, so the window has no decorations
+// and the Dart side asks for moving, resizing, maximizing and closing over the
+// "cosmic_kit/window" method channel.
+//
+// Dart to C:
+//   startMove                      begin moving with the pointer that is down
+//   startResize(edge)              begin resizing; edge is "top", "bottomLeft"…
+//   minimize, toggleMaximize, toggleFullscreen
+//   present                        bring the window forward (a link arrived)
+//   openUri(uri) -> bool           open in the desktop's app for it, focused
+//   setCornerRadius(double)        how round the corners are while floating
+//   setBlur(bool) -> bool          blur the background; answers whether it is on
+//   state -> map                   the current state (also sent on every change)
+//   close                          really close (the app has saved)
+//
+// C to Dart:
+//   state(map)                     {maximized, fullscreen, cornerRadius,
+//                                   blurAvailable}
+//   closeRequested                 the user closed the window from outside the
+//                                  app; Dart saves, then calls close
+
+#ifndef COSMIC_KIT_WINDOW_CHANNEL_H_
+#define COSMIC_KIT_WINDOW_CHANNEL_H_
+
+#include <flutter_linux/flutter_linux.h>
+#include <gtk/gtk.h>
+
+// Attaches the channel to `window`, which owns it from then on. Call after the
+// window is realized.
+void window_channel_attach(GtkWindow* window, FlBinaryMessenger* messenger);
+
+#endif  // COSMIC_KIT_WINDOW_CHANNEL_H_

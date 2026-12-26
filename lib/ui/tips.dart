@@ -8,9 +8,8 @@ library;
 
 import 'dart:math' as math;
 
+import 'package:cosmic_kit/cosmic_kit.dart';
 import 'package:flutter/widgets.dart';
-
-import 'look.dart';
 
 class Tip {
   const Tip(this.text, this.anchor);
@@ -95,18 +94,22 @@ class _TipLayerState extends State<TipLayer> {
     return IgnorePointer(
       child: CustomSingleChildLayout(
         delegate: _Placement(anchor),
-        child: Container(
-          constraints: const BoxConstraints(maxWidth: 320),
-          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
-          decoration: BoxDecoration(
-            color: look.colors.ground,
-            borderRadius: BorderRadius.circular(5),
-            border: Border.all(color: look.colors.rule),
-            boxShadow: const [
-              BoxShadow(color: Color(0x22000000), blurRadius: 10, offset: Offset(0, 3)),
-            ],
+        child: LookScope(
+          look: look,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 320),
+            child: Raised(
+              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+              child: Text(
+                tip.text,
+                style: look
+                    .on(Surface.raised)
+                    .type
+                    .small
+                    .copyWith(color: look.on(Surface.raised).colors.ink),
+              ),
+            ),
           ),
-          child: Text(tip.text, style: look.type.caption.copyWith(color: look.colors.ink)),
         ),
       ),
     );

@@ -2,13 +2,12 @@
 /// The desktop and the phone both use it.
 library;
 
+import 'package:cosmic_kit/cosmic_kit.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../core/forms.dart';
-import 'look.dart';
 import 'typography.dart';
-import 'widgets.dart';
 
 class TrackerFormView extends StatefulWidget {
   const TrackerFormView({
@@ -54,7 +53,7 @@ class _TrackerFormViewState extends State<TrackerFormView> {
               const SizedBox(width: 8),
               Text(
                 _open ? '−' : '+ $filled of ${widget.fields.length} filled in',
-                style: look.type.caption.copyWith(color: look.colors.faint),
+                style: look.type.small.copyWith(color: look.colors.faint),
               ),
             ],
           ),
@@ -97,7 +96,7 @@ class _FieldRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final look = Look.of(context);
-    final label = Text(field.label, style: look.type.label);
+    final label = Text(field.label, style: look.type.text);
     final value = this.value;
     final Widget input = switch (field.kind) {
       FieldKind.checkbox => _Checkbox(
@@ -159,11 +158,11 @@ class _Checkbox extends StatelessWidget {
         width: 18,
         height: 18,
         decoration: BoxDecoration(
-          color: value ? colors.ink : null,
+          color: value ? colors.accent : null,
           borderRadius: BorderRadius.circular(4),
           border: Border.all(color: value || hovered || focused ? colors.ink : colors.detail),
         ),
-        child: value ? CustomPaint(painter: _Tick(colors.ground)) : null,
+        child: value ? CustomPaint(painter: _Tick(colors.onAccent)) : null,
       ),
     );
   }
@@ -217,15 +216,14 @@ class _ScaleRow extends StatelessWidget {
               height: 26,
               alignment: Alignment.center,
               decoration: BoxDecoration(
-                color: step == value ? look.colors.ink : (hovered ? look.colors.rule : null),
-                borderRadius: BorderRadius.circular(5),
+                color: step == value ? look.colors.accent : (hovered ? look.colors.rule : null),
+                borderRadius: BorderRadius.circular(look.corners.field),
                 border: Border.all(color: focused ? look.colors.ink : look.colors.rule),
               ),
               child: Text(
                 '$step',
-                style: look.type.figureSmall.copyWith(
-                  color: step == value ? look.colors.ground : look.colors.detail,
-                ),
+                style: JournalType.of(context).figureSmall
+                    .copyWith(color: step == value ? look.colors.onAccent : look.colors.detail),
               ),
             ),
           ),
@@ -243,9 +241,10 @@ class _ChoiceRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Choices<String?>(
-    options: {for (final option in field.options) option: option},
-    selected: value,
-    onSelected: (option) => onChanged(option == value ? null : option),
+    options: [for (final option in field.options) (option, option)],
+    chosen: value,
+    onChoose: onChanged,
+    onClear: () => onChanged(null),
   );
 }
 
@@ -314,7 +313,7 @@ class _NumberInputState extends _CommittingState<_NumberInput> {
           controller: controller,
           focusNode: focus,
           width: 84,
-          style: look.type.figure,
+          style: JournalType.of(context).figure,
           textAlign: TextAlign.end,
           keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true),
           inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.,\-]'))],
@@ -322,7 +321,7 @@ class _NumberInputState extends _CommittingState<_NumberInput> {
         ),
         if (widget.field.unit.isNotEmpty) ...[
           const SizedBox(width: 8),
-          Text(widget.field.unit, style: look.type.caption),
+          Text(widget.field.unit, style: look.type.small),
         ],
       ],
     );

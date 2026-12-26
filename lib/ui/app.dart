@@ -2,18 +2,18 @@
 /// under it, and the overlays (palette, quick open…) over both.
 library;
 
+import 'package:cosmic_kit/cosmic_kit.dart';
 import 'package:flutter/widgets.dart';
 
+import '../core/fonts.dart';
 import 'app_state.dart';
-import 'look.dart';
 import 'numbers_page.dart';
 import 'palette.dart';
 import 'settings_page.dart';
 import 'shell.dart';
 import 'top_bar.dart';
+import 'typography.dart';
 import 'welcome_page.dart';
-import 'widgets.dart';
-import 'window_frame.dart';
 import 'write_page.dart';
 
 class JournalApp extends StatelessWidget {
@@ -22,27 +22,18 @@ class JournalApp extends StatelessWidget {
   final AppState app;
 
   @override
-  Widget build(BuildContext context) => WidgetsApp(
-    title: 'Journal',
-    color: const Color(0xFF000000),
-    debugShowCheckedModeBanner: false,
-    builder: (context, _) => ListenableBuilder(
-      listenable: Listenable.merge([app.journal, app.window]),
-      builder: (context, _) {
-        final look = Look(app.journal.settings, frosted: app.window.frosted);
-        return LookScope(
-          look: look,
-          child: DefaultTextStyle(
-            style: look.type.label,
-            child: ScrollConfiguration(
-              behavior: const JournalScrollBehavior(),
-              // Text selection needs an Overlay for its handles and menu, and
-              // this app has no Navigator to provide one.
-              child: Overlay.wrap(child: _Content(app: app)),
-            ),
-          ),
-        );
-      },
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: app.journal,
+    builder: (context, _) => CosmicApp(
+      title: 'Journal',
+      window: app.window,
+      desktop: app.desktop,
+      settings: app.journal.settings.look,
+      fontFallback: extendedFamilies,
+      child: SettingsScope(
+        settings: app.journal.settings,
+        child: _Content(app: app),
+      ),
     ),
   );
 }
@@ -57,24 +48,23 @@ class _Content extends StatelessWidget {
     // Keys a focused widget did not handle arrive here. Being a scope, it also
     // keeps focus when a text field lets go of it, so commands still work.
     onKeyEvent: (node, event) => app.onKey(event),
-    child: WindowFrame(
-      window: app.window,
-      // Moving the mouse anywhere ends typing, bringing back what faded,
-      // the top bar included.
-      child: Listener(
-        behavior: HitTestBehavior.translucent,
-        onPointerHover: (_) => app.editor.stopTyping(),
-        child: Stack(
-          children: [
-            Column(
-              children: [
-                TopBar(app: app),
-                Expanded(child: _Page(app: app)),
-              ],
-            ),
-            SheetLayer(app: app),
-          ],
-        ),
+    // Moving the mouse anywhere ends typing, bringing back what faded, the top
+    // bar included.
+    child: Listener(
+      behavior: HitTestBehavior.translucent,
+      onPointerHover: (_) => app.editor.stopTyping(),
+      child: Stack(
+        children: [
+          Column(
+            children: [
+              TopBar(app: app),
+              Expanded(
+                child: Panel(rounded: false, child: _Page(app: app)),
+              ),
+            ],
+          ),
+          SheetLayer(app: app),
+        ],
       ),
     ),
   );

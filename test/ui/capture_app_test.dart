@@ -5,6 +5,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:cosmic_kit/cosmic_kit.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:journal/core/capture.dart';
@@ -69,7 +70,7 @@ void main() {
     github = await FakeGitHub.start();
     folder = Directory.systemTemp.createTempSync('capture-app-test-').path;
     desktop = await Vault.create('$folder/desktop', 'a passphrase', kdf: _quickKdf());
-    saveSettings(desktop.root, const Settings(theme: 'paper'));
+    saveSettings(desktop.root, const Settings(look: LookSettings(theme: 'paper')));
     saveForm(desktop.root, formsKeyFromSeed(desktop.seed), TrackerForm([meds]));
     final remote = github.remote();
     await syncVault(desktop.root, remote);
@@ -182,7 +183,7 @@ void main() {
       expect(capture.message, contains('Paired with journal ${desktop.fingerprint}'));
       await sent(capture);
 
-      expect(capture.settings.value.theme, 'paper');
+      expect(capture.settings.value.look.theme, 'paper');
       expect(capture.form.active.map((field) => field.label), ['took meds']);
       expect(capture.prompt, 'What surprised you today?');
       expect(capture.sendStatus, startsWith('all sent'));

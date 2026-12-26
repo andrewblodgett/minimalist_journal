@@ -6,6 +6,7 @@ library;
 
 import 'dart:io';
 
+import 'package:cosmic_kit/cosmic_kit.dart';
 import 'package:flutter/widgets.dart';
 
 import '../core/capture.dart';
@@ -20,20 +21,17 @@ import '../core/legacy.dart';
 import '../core/map_data.dart';
 import '../core/settings.dart';
 import '../core/sync.dart';
-import '../core/themes.dart';
 import '../platform/location.dart';
 import '../platform/reminder.dart';
 import 'app_state.dart';
 import 'content_column.dart';
 import 'format.dart';
 import 'journal.dart';
-import 'look.dart';
 import 'map_view.dart';
 import 'meaning_search.dart';
 import 'qr_view.dart';
 import 'typography.dart';
 import 'welcome_page.dart' show passphraseProblem;
-import 'widgets.dart';
 
 class SettingsPage extends StatelessWidget {
   const SettingsPage({super.key, required this.app});
@@ -42,16 +40,16 @@ class SettingsPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final look = Look.of(context);
     return ListenableBuilder(
-      listenable: Listenable.merge([app.journal, app.window]),
+      listenable: Listenable.merge([app.journal, app.desktop]),
       builder: (context, _) => ColumnPage(
         journal: app.journal,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text('Settings', style: look.type.heading),
-            _Appearance(app: app),
+            Text('Settings', style: JournalType.of(context).heading),
+            _Look(app: app),
+            _Text(app: app),
             _Writing(journal: app.journal),
             if (app.meaning case final meaning?) _Search(meaning: meaning),
             _Trackers(journal: app.journal),
@@ -108,8 +106,8 @@ class _Row extends StatelessWidget {
     final words = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(label, style: look.type.label),
-        if (about != null) ...[const SizedBox(height: 2), Text(about!, style: look.type.caption)],
+        Text(label, style: look.type.text),
+        if (about != null) ...[const SizedBox(height: 2), Text(about!, style: look.type.small)],
       ],
     );
     return Padding(
@@ -144,7 +142,7 @@ class _Note extends StatelessWidget {
     final look = Look.of(context);
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 6),
-      child: Text(text, style: look.type.caption.copyWith(color: strong ? look.colors.ink : null)),
+      child: Text(text, style: look.type.small.copyWith(color: strong ? look.colors.ink : null)),
     );
   }
 }
@@ -250,8 +248,28 @@ class _Search extends StatelessWidget {
   );
 }
 
-class _Appearance extends StatelessWidget {
-  const _Appearance({required this.app});
+class _Look extends StatelessWidget {
+  const _Look({required this.app});
+
+  final AppState app;
+
+  @override
+  Widget build(BuildContext context) {
+    final journal = app.journal;
+    return _Section('Look', [
+      LookChoices(
+        settings: journal.settings.look,
+        desktop: app.desktop.theme,
+        fonts: [...fontChoices[FontRole.interface]!, ...app.userFonts],
+        onChanged: (look) => journal.changeSettings(journal.settings.copyWith(look: look)),
+      ),
+      const _Note('Ctrl+K Ctrl+T previews each theme as you move through them.'),
+    ]);
+  }
+}
+
+class _Text extends StatelessWidget {
+  const _Text({required this.app});
 
   final AppState app;
 
@@ -259,32 +277,25 @@ class _Appearance extends StatelessWidget {
   Widget build(BuildContext context) {
     final journal = app.journal;
     final settings = journal.settings;
-    final frostAvailable = app.window.state.frostAvailable;
     void change(Settings changed) => journal.changeSettings(changed);
-    Widget fonts(FontRole role, String selected, ValueChanged<String> onSelected) => _FontChoices(
-      families: [...fontChoices[role]!, ...app.userFonts],
-      selected: selected,
-      onSelected: onSelected,
+    Widget fonts(FontRole role, String chosen, ValueChanged<String> onChoose) => Choices<String>(
+      options: [
+        for (final family in [...fontChoices[role]!, ...app.userFonts]) (family, family),
+      ],
+      chosen: chosen,
+      onChoose: onChoose,
+      styleOf: (family) =>
+          TextStyle(fontFamily: family, fontFamilyFallback: extendedFamilies(family)),
     );
-    return _Section('Appearance', [
+    return _Section('Text', [
       _Row(
-        'Text',
+        'Writing',
         about: 'Entries, their dates, and page headings.',
         below: true,
         control: fonts(
           FontRole.text,
           settings.textFont,
           (family) => change(settings.copyWith(textFont: family)),
-        ),
-      ),
-      _Row(
-        'Interface',
-        about: 'The top bar, lists, labels and buttons.',
-        below: true,
-        control: fonts(
-          FontRole.interface,
-          settings.interfaceFont,
-          (family) => change(settings.copyWith(interfaceFont: family)),
         ),
       ),
       _Row(
@@ -295,15 +306,6 @@ class _Appearance extends StatelessWidget {
           FontRole.figures,
           settings.figuresFont,
           (family) => change(settings.copyWith(figuresFont: family)),
-        ),
-      ),
-      _Row(
-        'Theme',
-        about: 'Ctrl+K Ctrl+T previews each one as you move through them.',
-        control: Choices<String>(
-          options: {for (final name in themes.keys) name: _capitalized(name)},
-          selected: settings.theme,
-          onSelected: (name) => change(settings.copyWith(theme: name)),
         ),
       ),
       _Row(
@@ -341,71 +343,7 @@ class _Appearance extends StatelessWidget {
           onChanged: (width) => change(settings.copyWith(columnWidth: width.round())),
         ),
       ),
-      _Row(
-        'Frosted glass',
-        about: frostAvailable
-            ? 'Let the desktop show through the window, blurred.'
-            : 'Needs a desktop that blurs behind windows, such as COSMIC.',
-        control: Toggle(
-          value: settings.frost && frostAvailable,
-          onChanged: frostAvailable ? (on) => change(settings.copyWith(frost: on)) : null,
-        ),
-      ),
-      if (settings.frost && frostAvailable)
-        _Row(
-          'How much shows through',
-          control: Stepper(
-            value: ((1 - settings.frostOpacity) * 100).round(),
-            step: 5,
-            min: ((1 - ranges['frost_opacity']!.$2) * 100).round(),
-            max: ((1 - ranges['frost_opacity']!.$1) * 100).round(),
-            format: (n) => '$n%',
-            onChanged: (percent) => change(settings.copyWith(frostOpacity: 1 - percent / 100)),
-          ),
-        ),
     ]);
-  }
-
-  static String _capitalized(String word) => word[0].toUpperCase() + word.substring(1);
-}
-
-/// Each family's name set in that family.
-class _FontChoices extends StatelessWidget {
-  const _FontChoices({required this.families, required this.selected, required this.onSelected});
-
-  final List<String> families;
-  final String selected;
-  final ValueChanged<String> onSelected;
-
-  @override
-  Widget build(BuildContext context) {
-    final look = Look.of(context);
-    return Wrap(
-      spacing: 4,
-      runSpacing: 4,
-      children: [
-        for (final family in families)
-          Clickable(
-            onTap: () => onSelected(family),
-            builder: (context, hovered, focused) => Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-              decoration: BoxDecoration(
-                color: family == selected ? look.colors.mark : (hovered ? look.colors.rule : null),
-                borderRadius: BorderRadius.circular(5),
-                border: focused ? Border.all(color: look.colors.detail) : null,
-              ),
-              child: Text(
-                family,
-                style: look.type.label.copyWith(
-                  fontFamily: family,
-                  fontFamilyFallback: [?bundledFont(family)?.extendedFamily],
-                  color: family == selected ? look.colors.ink : look.colors.detail,
-                ),
-              ),
-            ),
-          ),
-      ],
-    );
   }
 }
 
@@ -495,13 +433,13 @@ class _TrackersState extends State<_Trackers> {
       ),
       const SizedBox(height: 8),
       Choices<FieldKind>(
-        options: {for (final kind in FieldKind.values) kind: kind.label},
-        selected: _newKind,
-        onSelected: (kind) => setState(() => _newKind = kind),
+        options: [for (final kind in FieldKind.values) (kind, kind.label)],
+        chosen: _newKind,
+        onChoose: (kind) => setState(() => _newKind = kind),
       ),
       if (fields.isEmpty) ...[
         const SizedBox(height: 4),
-        Text('No questions yet.', style: look.type.caption),
+        Text('No questions yet.', style: look.type.small),
       ],
     ]);
   }
@@ -565,7 +503,7 @@ class _FieldEditorState extends State<_FieldEditor> {
                   ),
                 ),
                 const SizedBox(width: 12),
-                SizedBox(width: 80, child: Text(field.kind.label, style: look.type.caption)),
+                SizedBox(width: 80, child: Text(field.kind.label, style: look.type.small)),
                 TextLink('↑', onTap: widget.first ? null : () => widget.onMove(-1)),
                 const SizedBox(width: 6),
                 TextLink('↓', onTap: widget.last ? null : () => widget.onMove(1)),
@@ -573,7 +511,7 @@ class _FieldEditorState extends State<_FieldEditor> {
                 TextLink(
                   field.archived ? 'Restore' : 'Archive',
                   onTap: () => _change(field.copyWith(archived: !field.archived)),
-                  style: look.type.caption,
+                  style: look.type.small,
                 ),
               ],
             ),
@@ -589,7 +527,7 @@ class _FieldEditorState extends State<_FieldEditor> {
       const SizedBox(height: 6),
       Row(
         children: [
-          Text('From', style: look.type.caption),
+          Text('From', style: look.type.small),
           Stepper(
             value: field.low,
             step: 1,
@@ -597,7 +535,7 @@ class _FieldEditorState extends State<_FieldEditor> {
             max: field.high - 1,
             onChanged: (n) => _change(field.copyWith(low: n.round())),
           ),
-          Text('to', style: look.type.caption),
+          Text('to', style: look.type.small),
           Stepper(
             value: field.high,
             step: 1,
@@ -869,7 +807,11 @@ class _SyncState extends State<_Sync> {
       const SizedBox(height: 8),
       BoxedField(controller: _branch, hint: 'Branch (main)', width: 220),
       _Buttons([
-        Button(_busy ? 'Connecting…' : 'Connect', primary: true, onTap: _busy ? null : _connect),
+        Button(
+          _busy ? 'Connecting…' : 'Connect',
+          kind: ButtonKind.primary,
+          onTap: _busy ? null : _connect,
+        ),
       ]),
       if (_problem != null) _Note(_problem!, strong: true),
     ]);
@@ -955,7 +897,11 @@ class _PhoneState extends State<_Phone> {
       ),
       if (code == null)
         _Buttons([
-          Button('Show the pairing code', primary: true, onTap: ready ? _showCode : null),
+          Button(
+            'Show the pairing code',
+            kind: ButtonKind.primary,
+            onTap: ready ? _showCode : null,
+          ),
           Button('Write a pairing file', onTap: ready ? _writePairing : null),
         ])
       else ...[
@@ -968,7 +914,7 @@ class _PhoneState extends State<_Phone> {
           'it once the phone is paired. The phone should then show journal '
           '${journal.unlocked!.fingerprint}.',
         ),
-        _Buttons([Button('Hide the code', primary: true, onTap: _hideCode)]),
+        _Buttons([Button('Hide the code', kind: ButtonKind.primary, onTap: _hideCode)]),
       ],
       if (_note != null) _Note(_note!, strong: true),
     ]);
@@ -1290,8 +1236,8 @@ class _About extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          SizedBox(width: 150, child: Text(label, style: look.type.caption)),
-          Expanded(child: Text(value, style: look.type.figureSmall)),
+          SizedBox(width: 150, child: Text(label, style: look.type.small)),
+          Expanded(child: Text(value, style: JournalType.of(context).figureSmall)),
         ],
       ),
     );

@@ -15,6 +15,7 @@ import 'dart:isolate';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
+import 'package:cosmic_kit/cosmic_kit.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -23,10 +24,7 @@ import '../core/dates.dart';
 import '../core/map_data.dart';
 import '../core/moment.dart';
 import 'charts.dart';
-import 'look.dart';
-import 'themes.dart';
 import 'tips.dart';
-import 'widgets.dart';
 
 /// An entry on the map.
 class MapDot {
@@ -267,12 +265,12 @@ class _MapViewState extends State<MapView> {
             ),
           );
           return ClipRRect(
-            borderRadius: BorderRadius.circular(6),
+            borderRadius: BorderRadius.circular(look.corners.panel),
             child: DecoratedBox(
               position: DecorationPosition.foreground,
               decoration: BoxDecoration(
                 border: Border.all(color: look.colors.rule),
-                borderRadius: BorderRadius.circular(6),
+                borderRadius: BorderRadius.circular(look.corners.panel),
               ),
               child: Stack(
                 children: [
@@ -292,7 +290,7 @@ class _MapViewState extends State<MapView> {
                     Positioned(
                       left: 12,
                       bottom: 10,
-                      child: Text('Drawing the map…', style: look.type.caption),
+                      child: Text('Drawing the map…', style: look.type.small),
                     ),
                 ],
               ),
@@ -323,13 +321,13 @@ class _Controls extends StatelessWidget {
         alignment: Alignment.center,
         padding: const EdgeInsets.symmetric(horizontal: 6),
         color: hovered || focused ? look.colors.rule : null,
-        child: Text(label, style: look.type.label),
+        child: Text(label, style: look.type.text),
       ),
     );
     return Container(
       decoration: BoxDecoration(
-        color: look.colors.ground,
-        borderRadius: BorderRadius.circular(5),
+        color: look.colors.panel,
+        borderRadius: BorderRadius.circular(look.corners.field),
         border: Border.all(color: look.colors.rule),
       ),
       clipBehavior: Clip.antiAlias,
@@ -571,7 +569,7 @@ class _MapPainter extends CustomPainter {
   final List<_Cluster> clusters;
   final int? hovered;
   final MapPoint? marker;
-  final ThemeColors colors;
+  final Palette colors;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -623,7 +621,7 @@ class _MapPainter extends CustomPainter {
         continue;
       }
       final radius = cluster.radius + (index == hovered ? 1.5 : 0);
-      paintDot(canvas, at, radius, index == hovered ? colors.ink : colors.shades[3], colors.ground);
+      paintDot(canvas, at, radius, index == hovered ? colors.ink : colors.shades[3], colors.panel);
     }
 
     final marker = this.marker;
@@ -636,7 +634,7 @@ class _MapPainter extends CustomPainter {
           Paint()
             ..style = PaintingStyle.stroke
             ..strokeWidth = 4
-            ..color = colors.ground,
+            ..color = colors.panel,
         )
         ..drawCircle(
           at,

@@ -1,22 +1,22 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:cosmic_kit/cosmic_kit.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:journal/core/crypto.dart' as crypto;
 import 'package:journal/core/forms.dart';
 import 'package:journal/core/legacy.dart';
 import 'package:journal/core/settings.dart';
-import 'package:journal/core/themes.dart';
 import 'package:journal/core/vault.dart';
 
 void main() {
   group('settings', () {
     test('the Python app\'s file is read, its detail font becoming the figures font', () {
       final settings = loadSettings('test/data/python_vault');
-      expect(settings.theme, 'paper');
+      expect(settings.look.theme, 'paper');
       expect(settings.textSize, 22);
       expect(settings.figuresFont, 'Monaspace Xenon');
-      expect(settings.interfaceFont, defaultInterfaceFont);
+      expect(settings.look.interfaceFont, defaultLook.interfaceFont);
     });
 
     test('the top bar fades and typewriter scrolling is off until changed, and both are kept', () {
@@ -38,16 +38,26 @@ void main() {
       });
       expect(settings.textSize, 32);
       expect(settings.lineHeight, 1.55);
-      expect(settings.theme, defaultTheme);
-      expect(settings.frostOpacity, 0.5);
+      expect(settings.look.theme, defaultLook.theme);
+      expect(settings.look.glassOpacity, glassOpacities.first);
     });
 
-    test('every theme keeps its text readable', () {
-      for (final theme in themes.values) {
-        for (final color in theme.textColors.values) {
-          expect(contrastRatio(color, theme.ground), greaterThanOrEqualTo(4.5), reason: theme.name);
-        }
-      }
+    test("the look from before it could be COSMIC's is kept, but COSMIC's comes first", () {
+      final look = Settings.fromJson({
+        'theme': 'dim',
+        'interface_font': 'IBM Plex Sans',
+        'frost': false,
+        'frost_opacity': 0.68,
+      }).look;
+      expect(look.source, LookSource.cosmic);
+      expect((look.theme, look.interfaceFont, look.glass), ('dim', 'IBM Plex Sans', false));
+      expect(look.glassOpacity, 0.7, reason: 'the nearest step');
+      expect(look.interfaceSize, 15);
+      final changed = const Settings().copyWith(look: look.copyWith(source: LookSource.oneTheme));
+      final read = Settings.fromJson(
+        jsonDecode(jsonEncode(changed.toJson())) as Map<String, Object?>,
+      );
+      expect(read.look, changed.look);
     });
   });
 

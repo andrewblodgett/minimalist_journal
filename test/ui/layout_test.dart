@@ -2,6 +2,7 @@
 // reaches the window's left edge, and the one content column every page
 // shares.
 
+import 'package:cosmic_kit/cosmic_kit.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -22,6 +23,9 @@ Future<void> _settle(WidgetTester tester) async {
   await tester.pump(const Duration(milliseconds: 600));
   await tester.pump(const Duration(milliseconds: 600));
 }
+
+Future<void> _loadFont(String family, String file) =>
+    (FontLoader(family)..addFont(rootBundle.load('assets/fonts/$file.ttf'))).load();
 
 /// Whether the sidebar is out where it can be seen, not just built.
 bool _sidebarOut(WidgetTester tester) {
@@ -102,6 +106,26 @@ void main() {
       await _settle(tester);
       expect(app.editor.focus.hasFocus, isTrue);
       expect(_riverEntry, findsNothing);
+    });
+
+    testWidgets('fits its rows at every interface size and density', (tester) async {
+      // The test font's letters are all an em wide, too wide to tell.
+      await _loadFont('Newsreader', 'newsreader-latin-normal');
+      await _loadFont('Monaspace Xenon', 'monaspace-xenon-latin-normal');
+      final app = await showApp(tester);
+      await unlock(tester, app);
+      await press(tester, const Keystroke.ctrl(LogicalKeyboardKey.keyB));
+      await _settle(tester);
+      final settings = app.journal.settings;
+      for (final size in interfaceSizes) {
+        for (final density in Density.values) {
+          final look = settings.look.copyWith(interfaceSize: size, density: density);
+          app.journal.changeSettings(settings.copyWith(look: look));
+          await tester.pump();
+          expect(tester.takeException(), isNull, reason: 'at $size, $density');
+          expect(_riverEntry, findsOneWidget);
+        }
+      }
     });
 
     testWidgets('Ctrl+B pins it beside the text, where it stays', (tester) async {

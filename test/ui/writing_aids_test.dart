@@ -1,3 +1,4 @@
+import 'package:cosmic_kit/cosmic_kit.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -6,7 +7,6 @@ import 'package:journal/core/entry.dart';
 import 'package:journal/ui/app_state.dart';
 import 'package:journal/ui/keys.dart';
 import 'package:journal/ui/shell.dart';
-import 'package:journal/ui/widgets.dart';
 import 'package:journal/ui/writing_aids.dart';
 
 import 'test_app.dart';

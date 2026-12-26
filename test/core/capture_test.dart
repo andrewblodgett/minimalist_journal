@@ -4,6 +4,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:cosmic_kit/cosmic_kit.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:journal/core/capture.dart';
 import 'package:journal/core/crypto.dart' as crypto;
@@ -61,7 +62,7 @@ void main() {
     // A computer with a journal, already synced to the repository.
     desktop = await Vault.create('$folder/desktop', _passphrase, kdf: _quickKdf());
     desktop.save(Entry.create(body: 'written on the computer'));
-    saveSettings(desktop.root, const Settings(theme: 'paper'));
+    saveSettings(desktop.root, const Settings(look: LookSettings(theme: 'paper')));
     saveForm(desktop.root, formsKeyFromSeed(desktop.seed), form);
     await syncVault(desktop.root, remote());
 
@@ -212,7 +213,7 @@ void main() {
     test('the phone downloads settings and the form, never entries', () async {
       await sendOutbox(phone, remote());
 
-      expect(loadSettings(phone.root).theme, 'paper');
+      expect(loadSettings(phone.root).look.theme, 'paper');
       expect(phone.form().active.map((field) => field.label), ['took meds', 'mood']);
       expect(Directory('${phone.root}/$entriesDir').existsSync(), isFalse);
       final names = Directory(phone.root).listSync(recursive: true).map((f) => f.path);

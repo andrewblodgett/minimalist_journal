@@ -32,7 +32,7 @@ it is. Remove the old one with `uv tool uninstall minimalist-journal`.
 ## Writing
 
 There are three pages, Write, Numbers and Settings, under one bar that never
-changes, and their content sits in one column, as wide as Settings → Appearance →
+changes, and their content sits in one column, as wide as Settings → Text →
 Column width makes it (35 to 120 characters), or drag the column's right edge on
 any page. The list of entries stays out of sight until the pointer
 reaches the window's left edge, when it slides out over the page; Ctrl+B pins it
@@ -190,14 +190,16 @@ same prompt.
 
 ## Appearance
 
-Settings → Appearance changes the theme (Black, Dim, Paper), the text size, line
-height and column width, and three fonts: one for your writing, one for the
-interface, and one for figures. Every theme's text keeps at least the 4.5:1 contrast
-WCAG asks of body text. Your own `.ttf` and `.otf` files in
-`~/.local/share/minimalist-journal/fonts` appear in the font menus.
+On COSMIC, the journal looks like COSMIC's own apps: its colors, frosted glass, font,
+density and roundness are the ones in COSMIC's settings, and change with them. Settings →
+Look can choose one of thirteen themes instead, or a light and a dark one that follow
+your desktop, each with its accent color, glass and interface font. The phone has no
+COSMIC to follow, so there it is light or dark as the phone is.
 
-On a desktop that can blur what is behind a window, such as COSMIC, "Frosted glass"
-lets your wallpaper show through, softly.
+Settings → Text changes the font of your writing and the one for figures, the text
+size, line height and column width. Every theme's text keeps at least the 4.5:1
+contrast WCAG asks of body text. Your own `.ttf` and `.otf` files in
+`~/.local/share/minimalist-journal/fonts` appear in the font menus.
 
 ## Also in Settings
 
@@ -259,8 +261,8 @@ the vault, sync, the phone's outbox, search, stats), and the tests exercise it
 directly, including whole syncs against a fake GitHub served on localhost.
 `lib/platform` talks to the system (the window, GeoClue, the keyring, Android), and
 `lib/ui` is the interface, built on Flutter's widgets layer without Material. The
-Linux runner in `linux/runner` draws the window's frame and asks the compositor for
-the blur; the Android side is one small file, `MainActivity.kt`.
+look, the window and the common widgets are [cosmic_kit](packages/cosmic_kit)'s, a
+package made to be shared with my other apps; the Android side is one small file, `MainActivity.kt`.
 
 Every push runs the checks on GitHub; a push to main also builds both apps and puts
 them on the `latest` release. The phone app is released only when it can be signed

@@ -1,0 +1,11 @@
+(
+    base: "#0F0F0FFF",
+    component: (
+        base: "#222222FF",
+        on: "#AAAAAAFF",
+        disabled: "#22222280",
+    ),
+    divider: "#3F3F3FFF",
+    on: "#FFFFFFFF",
+    small_widget: "#1B1B1B40",
+)

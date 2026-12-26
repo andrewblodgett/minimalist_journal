@@ -19,6 +19,7 @@ import 'dart:async';
 import 'dart:isolate';
 import 'dart:math' as math;
 
+import 'package:cosmic_kit/cosmic_kit.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
@@ -27,8 +28,6 @@ import '../core/settings.dart';
 import '../core/words.dart';
 import 'journal.dart';
 import 'keys.dart';
-import 'look.dart';
-import 'widgets.dart';
 
 // --- what is known about words ---
 
@@ -636,7 +635,7 @@ class EditorTextController extends TextEditingController {
     final slipStyle = TextStyle(
       decoration: TextDecoration.underline,
       decorationStyle: TextDecorationStyle.wavy,
-      decorationColor: colors.slip,
+      decorationColor: colors.error,
     );
     final pieces = <TextSpan>[];
     var at = 0;

@@ -2,12 +2,12 @@
 // and the text's scrollbar stays out of sight until the mouse moves, and
 // typewriter scrolling keeps the line being typed halfway down the pane.
 
+import 'package:cosmic_kit/cosmic_kit.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:journal/ui/app_state.dart';
 import 'package:journal/ui/top_bar.dart';
-import 'package:journal/ui/widgets.dart' show JournalScrollbar;
 
 import 'test_app.dart';
 
@@ -18,7 +18,7 @@ double _barOpacity(WidgetTester tester) => tester
     )
     .opacity;
 
-final _hiddenScrollbars = find.byWidgetPredicate((w) => w is JournalScrollbar && w.hidden);
+final _hiddenScrollbars = find.byWidgetPredicate((w) => w is QuietScrollbar && w.hidden);
 
 /// Type a whole line at once, as one keystroke would add a character.
 Future<void> _typeLine(WidgetTester tester, AppState app, String line) async {

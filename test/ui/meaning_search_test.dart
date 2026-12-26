@@ -7,6 +7,7 @@ import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
 
+import 'package:cosmic_kit/cosmic_kit.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart' show Row;
 import 'package:flutter_test/flutter_test.dart';
@@ -20,7 +21,6 @@ import 'package:journal/ui/journal.dart';
 import 'package:journal/ui/keys.dart';
 import 'package:journal/ui/meaning_search.dart';
 import 'package:journal/ui/shell.dart';
-import 'package:journal/ui/widgets.dart' show Toggle;
 
 import 'test_app.dart';
 

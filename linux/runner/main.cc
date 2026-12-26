@@ -1,6 +1,14 @@
-#include "my_application.h"
+#include <cosmic_kit/cosmic_kit_application.h>
+
+#include "flutter/generated_plugin_registrant.h"
 
 int main(int argc, char** argv) {
-  g_autoptr(MyApplication) app = my_application_new();
-  return g_application_run(G_APPLICATION(app), argc, argv);
+  CosmicKitWindow window = {};
+  window.application_id = APPLICATION_ID;
+  window.title = "Journal";
+  window.width = 1200;
+  window.height = 800;
+  window.min_width = 520;
+  window.min_height = 360;
+  return cosmic_kit_run(argc, argv, &window, fl_register_plugins);
 }

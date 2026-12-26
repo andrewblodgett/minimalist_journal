@@ -5,14 +5,13 @@ library;
 
 import 'dart:io';
 
+import 'package:cosmic_kit/cosmic_kit.dart';
 import 'package:flutter/widgets.dart';
 
 import '../core/legacy.dart';
 import '../core/sync.dart';
 import 'app_state.dart';
-import 'look.dart';
 import 'typography.dart';
-import 'widgets.dart';
 
 const minPassphraseLength = 8;
 
@@ -127,7 +126,7 @@ class _WelcomePageState extends State<WelcomePage> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('Journal', style: look.type.display),
+              Text('Journal', style: JournalType.of(context).display),
               const SizedBox(height: 12),
               Text(
                 _connecting
@@ -137,13 +136,13 @@ class _WelcomePageState extends State<WelcomePage> {
                     : 'Everything you write is encrypted before it is saved. Choose a '
                           'passphrase to read it back. Nothing can recover your entries '
                           'without it, so pick one you will remember.',
-                style: look.type.lead,
+                style: JournalType.of(context).lead,
               ),
               const SizedBox(height: 28),
               ...(_connecting ? _connectFields(look) : _createFields(look)),
               if (_problem != null) ...[
                 const SizedBox(height: 14),
-                Text(_problem!, style: look.type.caption.copyWith(color: look.colors.ink)),
+                Text(_problem!, style: look.type.small.copyWith(color: look.colors.ink)),
               ],
               const SizedBox(height: 36),
               const Hairline(),
@@ -158,7 +157,7 @@ class _WelcomePageState extends State<WelcomePage> {
                         _connecting = !_connecting;
                         _problem = null;
                       }),
-                style: look.type.caption,
+                style: look.type.small,
               ),
             ],
           ),
@@ -189,7 +188,7 @@ class _WelcomePageState extends State<WelcomePage> {
       Text(
         'The first version of the journal left entries in ${_oldFolders.join(' and ')}. '
         'They can come along, encrypted the new way. The old files stay where they are.',
-        style: look.type.caption,
+        style: look.type.small,
       ),
       const SizedBox(height: 10),
       Toggle(
@@ -203,7 +202,11 @@ class _WelcomePageState extends State<WelcomePage> {
       ],
     ],
     const SizedBox(height: 24),
-    Button(_busy ? 'Setting up…' : 'Start writing', primary: true, onTap: _busy ? null : _start),
+    Button(
+      _busy ? 'Setting up…' : 'Start writing',
+      kind: ButtonKind.primary,
+      onTap: _busy ? null : _start,
+    ),
   ];
 
   List<Widget> _connectFields(Look look) => [
@@ -219,13 +222,17 @@ class _WelcomePageState extends State<WelcomePage> {
     Text(
       'The token is kept in this computer\'s keyring. A fine-grained token with read and '
       'write access to that one repository\'s contents is enough.',
-      style: look.type.caption,
+      style: look.type.small,
     ),
     const SizedBox(height: 20),
-    Button(_busy ? 'Connecting…' : 'Connect', primary: true, onTap: _busy ? null : _connect),
+    Button(
+      _busy ? 'Connecting…' : 'Connect',
+      kind: ButtonKind.primary,
+      onTap: _busy ? null : _connect,
+    ),
     if (widget.app.journal.syncStatus.isNotEmpty) ...[
       const SizedBox(height: 10),
-      Text(widget.app.journal.syncStatus, style: look.type.caption),
+      Text(widget.app.journal.syncStatus, style: look.type.small),
     ],
   ];
 }

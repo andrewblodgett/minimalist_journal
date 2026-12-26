@@ -4,6 +4,7 @@ library;
 
 import 'dart:io';
 
+import 'package:cosmic_kit/cosmic_kit.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:journal/core/config.dart';
@@ -13,7 +14,6 @@ import 'package:journal/core/forms.dart';
 import 'package:journal/core/safetensors.dart';
 import 'package:journal/core/vault.dart';
 import 'package:journal/core/words.dart';
-import 'package:journal/platform/window.dart';
 import 'package:journal/ui/app.dart';
 import 'package:journal/ui/app_state.dart';
 import 'package:journal/ui/editor_session.dart';

@@ -27,6 +27,13 @@ jobs:
         run: dart format --output=none --set-exit-if-changed -l 100 lib test tool
       - name: Analyze
         run: flutter analyze
+      - name: Check cosmic_kit
+        working-directory: packages/cosmic_kit
+        run: |
+          flutter pub get
+          dart format --output=none --set-exit-if-changed -l 100 lib test example/lib example/test
+          flutter analyze
+          flutter test
       - name: Cache the search model's download
         uses: actions/cache@v4
         with:
