@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -5,14 +6,17 @@ import 'package:journal/core/capture.dart';
 import 'package:journal/core/entry.dart';
 import 'package:journal/core/forms.dart';
 import 'package:journal/core/moment.dart';
+import 'package:journal/core/settings.dart';
 import 'package:journal/core/vault.dart';
 import 'package:journal/ui/commands.dart';
 import 'package:journal/ui/editor_session.dart';
 import 'package:journal/ui/keys.dart';
+import 'package:journal/ui/look.dart';
 import 'package:journal/ui/map_view.dart';
 import 'package:journal/ui/qr_view.dart';
 import 'package:journal/ui/shell.dart';
 import 'package:journal/ui/top_bar.dart';
+import 'package:journal/ui/widgets.dart' show Button;
 
 import 'test_app.dart';
 
@@ -256,5 +260,50 @@ void main() {
     expect(find.byType(QrView), findsNothing);
     await tester.pumpWidget(const SizedBox());
     app.journal.dispose(); // stops the sync timers
+  });
+
+  testWidgets('the bar does not say "locked" before there is a journal', (tester) async {
+    await showApp(tester, journalExists: false);
+    expect(find.text('locked'), findsNothing);
+  });
+
+  testWidgets('locking clears what was searched for', (tester) async {
+    final app = await showApp(tester);
+    await unlock(tester, app);
+    app.shell.sidebarQuery.text = 'river';
+    app.editor
+      ..openFind()
+      ..setFindQuery('river');
+    app.lock();
+    await tester.pump();
+    expect(app.shell.sidebarQuery.text, isEmpty);
+    expect(app.editor.findQuery, isEmpty);
+  });
+
+  testWidgets('a button with a tooltip shows it under the pointer', (tester) async {
+    await showApp(tester);
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: const Offset(1170, 20));
+    addTearDown(mouse.removePointer);
+    await mouse.moveTo(const Offset(1178, 20));
+    await tester.pump();
+    expect(find.text('Close'), findsOneWidget);
+    await mouse.moveTo(const Offset(600, 400));
+    await tester.pump();
+    expect(find.text('Close'), findsNothing);
+  });
+
+  testWidgets('a disabled primary button can be read', (tester) async {
+    await tester.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: LookScope(
+          look: Look(const Settings()),
+          child: const Center(child: Button('Unlocking…', primary: true, onTap: null)),
+        ),
+      ),
+    );
+    final ground = Look(const Settings()).colors.ground;
+    expect(tester.widget<Text>(find.text('Unlocking…')).style!.color, isNot(ground));
   });
 }

@@ -212,7 +212,7 @@ class _Status extends StatelessWidget {
         final chord = shell.pendingChord;
         // The passphrase field is out of sight in the sidebar, so the bar
         // says the journal is locked, and leads to the field.
-        if (chord == null && journal.isLocked) {
+        if (chord == null && journal.vault != null && journal.isLocked) {
           return TextLink(
             'locked',
             style: look.type.caption.copyWith(color: look.colors.faint),

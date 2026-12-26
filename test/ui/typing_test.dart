@@ -3,9 +3,12 @@
 // typewriter scrolling keeps the line being typed halfway down the pane.
 
 import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:journal/ui/app_state.dart';
+import 'package:journal/ui/keys.dart';
+import 'package:journal/ui/shell.dart';
 import 'package:journal/ui/top_bar.dart';
 import 'package:journal/ui/widgets.dart' show JournalScrollbar;
 
@@ -60,6 +63,17 @@ void main() {
     expect(_barOpacity(tester), 1, reason: 'Settings turned it off');
     await mouse.removePointer();
     await _letItSave(tester);
+  });
+
+  testWidgets('the top bar comes back on another page', (tester) async {
+    final app = await showApp(tester);
+    await unlock(tester, app);
+    await typeInEditor(tester, app, 'Hello');
+    expect(_barOpacity(tester), 0);
+    await press(tester, const Keystroke.ctrl(LogicalKeyboardKey.comma));
+    await tester.pump();
+    expect(app.shell.page, JournalPage.settings);
+    expect(_barOpacity(tester), 1);
   });
 
   group('typewriter scrolling', () {

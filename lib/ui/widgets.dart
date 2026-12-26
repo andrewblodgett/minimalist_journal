@@ -11,6 +11,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import 'look.dart';
+import 'tips.dart';
 
 /// Gives [builder] whether the pointer is over it or it has keyboard focus,
 /// and runs [onTap] on a click, Enter or Space.
@@ -19,6 +20,8 @@ class Clickable extends StatefulWidget {
 
   final VoidCallback? onTap;
   final Widget Function(BuildContext context, bool hovered, bool focused) builder;
+
+  /// A few words about it, shown while the pointer is over it.
   final String? tooltip;
 
   @override
@@ -47,7 +50,12 @@ class _ClickableState extends State<Clickable> {
       ),
     );
     final tip = widget.tooltip;
-    if (tip != null) result = Semantics(tooltip: tip, child: result);
+    if (tip != null) {
+      result = Semantics(
+        tooltip: tip,
+        child: Tipped(tip, child: result),
+      );
+    }
     return result;
   }
 }
@@ -94,23 +102,21 @@ class Button extends StatelessWidget {
       onTap: onTap,
       builder: (context, hovered, focused) {
         final enabled = onTap != null;
-        final fill = primary ? colors.ink : (hovered ? colors.rule : const Color(0x00000000));
-        final text = primary ? colors.ground : (enabled ? colors.ink : colors.faint);
+        final filled = primary && enabled;
+        final fill = filled ? colors.ink : (hovered ? colors.rule : const Color(0x00000000));
+        final text = filled ? colors.ground : (enabled ? colors.ink : colors.faint);
         return AnimatedContainer(
           duration: const Duration(milliseconds: 120),
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
           decoration: BoxDecoration(
-            color: enabled ? fill : const Color(0x00000000),
+            color: fill,
             borderRadius: BorderRadius.circular(6),
             border: Border.all(
-              color: focused ? colors.ink : (primary ? colors.ink : colors.rule),
+              color: focused || filled ? colors.ink : colors.rule,
               width: focused ? 1.5 : 1,
             ),
           ),
-          child: Opacity(
-            opacity: enabled || !primary ? 1 : 0.5,
-            child: Text(label, style: look.type.label.copyWith(color: text)),
-          ),
+          child: Text(label, style: look.type.label.copyWith(color: text)),
         );
       },
     );

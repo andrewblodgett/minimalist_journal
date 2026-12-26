@@ -49,6 +49,11 @@ class Shell extends ChangeNotifier {
   Sheet? get sheet => _sheet;
   Sheet? _sheet;
 
+  /// The theme the theme picker is showing, in place of the one in Settings.
+  /// It lasts while the picker is open, however that closes. Its own notifier,
+  /// because the whole window restyles when it changes.
+  final themePreview = ValueNotifier<String?>(null);
+
   /// Pinned (Ctrl+B), the sidebar stays beside the text. Otherwise it is
   /// hidden, and slides out over the page while it is peeking: while the
   /// pointer is at the window's left edge or over the sidebar, or the
@@ -123,6 +128,7 @@ class Shell extends ChangeNotifier {
   @override
   void notifyListeners() {
     if (!sidebarShown && _listFilter is RelatedFilter) _listFilter = null;
+    if (_sheet != Sheet.themes) themePreview.value = null;
     super.notifyListeners();
   }
 
@@ -134,6 +140,7 @@ class Shell extends ChangeNotifier {
 
   @override
   void dispose() {
+    themePreview.dispose();
     sidebarQuery.dispose();
     sidebarSearchFocus.dispose();
     sidebarListFocus.dispose();

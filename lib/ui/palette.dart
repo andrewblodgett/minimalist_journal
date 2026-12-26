@@ -41,10 +41,7 @@ class SheetLayer extends StatelessWidget {
           children: [
             Positioned.fill(
               top: topBarHeight,
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: () => _dismiss(sheet),
-              ),
+              child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: () => _close(app)),
             ),
             Positioned(
               top: topBarHeight + 6,
@@ -58,11 +55,6 @@ class SheetLayer extends StatelessWidget {
     );
   }
 
-  void _dismiss(Sheet sheet) {
-    app.shell.closeSheet();
-    if (app.shell.page == JournalPage.write) app.focusEditor();
-  }
-
   Widget _sheet(Sheet sheet) => switch (sheet) {
     Sheet.commands => CommandPicker(app: app),
     Sheet.quickOpen => EntryPicker(app: app),
@@ -72,6 +64,49 @@ class SheetLayer extends StatelessWidget {
     Sheet.confirmDelete => ConfirmDelete(app: app),
     Sheet.confirmQuit => ConfirmQuit(app: app),
   };
+}
+
+/// Gives the keyboard to a sheet that has no text field to take it, so that
+/// keys do not reach the entry behind: Tab stays among the sheet's buttons,
+/// and Esc closes it.
+class _KeyboardSheet extends StatefulWidget {
+  const _KeyboardSheet({required this.onDismiss, required this.child});
+
+  final VoidCallback onDismiss;
+  final Widget child;
+
+  @override
+  State<_KeyboardSheet> createState() => _KeyboardSheetState();
+}
+
+class _KeyboardSheetState extends State<_KeyboardSheet> {
+  final _focus = FocusNode(debugLabel: 'sheet', skipTraversal: true);
+
+  @override
+  void initState() {
+    super.initState();
+    _focus.requestFocus();
+  }
+
+  @override
+  void dispose() {
+    _focus.dispose();
+    super.dispose();
+  }
+
+  KeyEventResult _onKey(FocusNode node, KeyEvent event) {
+    if (event is! KeyDownEvent || event.logicalKey != LogicalKeyboardKey.escape) {
+      return KeyEventResult.ignored;
+    }
+    widget.onDismiss();
+    return KeyEventResult.handled;
+  }
+
+  @override
+  Widget build(BuildContext context) => FocusScope(
+    onKeyEvent: _onKey,
+    child: Focus(focusNode: _focus, child: widget.child),
+  );
 }
 
 /// A panel in the overlay's style.
@@ -277,7 +312,9 @@ class _PickerState<T> extends State<Picker<T>> {
     final preview = item.preview;
     return MouseRegion(
       cursor: SystemMouseCursors.click,
-      onEnter: (_) {
+      // Moving the pointer moves the highlight. (onEnter would also fire when
+      // the arrow keys scroll another row under a pointer lying still.)
+      onHover: (_) {
         if (_highlighted != index) {
           setState(() => _highlighted = index);
           _announce();
@@ -475,43 +512,32 @@ List<Entry> nearestDay(List<Entry> entries, DateTime day) {
   ];
 }
 
-class ThemePicker extends StatefulWidget {
+/// Shows each theme on the whole window as the highlight reaches it. Only
+/// picking one changes the setting.
+class ThemePicker extends StatelessWidget {
   const ThemePicker({super.key, required this.app});
 
   final AppState app;
 
   @override
-  State<ThemePicker> createState() => _ThemePickerState();
-}
-
-class _ThemePickerState extends State<ThemePicker> {
-  late final String _original = widget.app.journal.settings.theme;
-
-  void _preview(String theme) {
-    final journal = widget.app.journal;
-    journal.changeSettings(journal.settings.copyWith(theme: theme));
-  }
-
-  @override
   Widget build(BuildContext context) {
     final names = core.themes.keys.toList();
+    final journal = app.journal;
+    final current = journal.settings.theme;
     return Picker<String>(
       hint: 'Color theme (↑ ↓ to preview)',
-      initialIndex: names.indexOf(_original),
+      initialIndex: names.indexOf(current),
       itemsFor: (query) => [
         for (final theme in core.themes.values)
           if (_matchesWords(theme.label, query))
-            PickerItem(theme.name, theme.label, detail: theme.name == _original ? 'current' : null),
+            PickerItem(theme.name, theme.label, detail: theme.name == current ? 'current' : null),
       ],
-      onHighlight: _preview,
+      onHighlight: (theme) => app.shell.themePreview.value = theme,
       onPick: (theme) {
-        _preview(theme);
-        _close(widget.app);
+        journal.changeSettings(journal.settings.copyWith(theme: theme));
+        _close(app);
       },
-      onDismiss: () {
-        _preview(_original);
-        _close(widget.app);
-      },
+      onDismiss: () => _close(app),
     );
   }
 }
@@ -525,15 +551,8 @@ class CheatSheet extends StatelessWidget {
   Widget build(BuildContext context) {
     final look = Look.of(context);
     final listed = app.commands.where((command) => command.allKeys.isNotEmpty);
-    return Focus(
-      autofocus: true,
-      onKeyEvent: (node, event) {
-        if (event is KeyDownEvent && event.logicalKey == LogicalKeyboardKey.escape) {
-          _close(app);
-          return KeyEventResult.handled;
-        }
-        return KeyEventResult.ignored;
-      },
+    return _KeyboardSheet(
+      onDismiss: () => _close(app),
       child: SheetPanel(
         width: 760,
         child: ConstrainedBox(
@@ -598,7 +617,7 @@ class ConfirmDelete extends StatelessWidget {
       app: app,
       title: 'Delete this entry?',
       detail:
-          '${entry == null ? 'It' : entryDate(entry)}, ${entry?.words ?? 0} words. '
+          '${entry == null ? 'It' : entryDate(entry)}, ${wordsLabel(entry?.words ?? 0)}. '
           'It is removed from every device at the next sync, and cannot be brought back.',
       keep: 'Keep it',
       confirm: 'Delete',
@@ -649,15 +668,8 @@ class _Question extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final look = Look.of(context);
-    return Focus(
-      autofocus: true,
-      onKeyEvent: (node, event) {
-        if (event is KeyDownEvent && event.logicalKey == LogicalKeyboardKey.escape) {
-          _close(app);
-          return KeyEventResult.handled;
-        }
-        return KeyEventResult.ignored;
-      },
+    return _KeyboardSheet(
+      onDismiss: () => _close(app),
       child: SheetPanel(
         width: 460,
         child: Padding(

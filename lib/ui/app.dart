@@ -27,9 +27,10 @@ class JournalApp extends StatelessWidget {
     color: const Color(0xFF000000),
     debugShowCheckedModeBanner: false,
     builder: (context, _) => ListenableBuilder(
-      listenable: Listenable.merge([app.journal, app.window]),
+      listenable: Listenable.merge([app.journal, app.window, app.shell.themePreview]),
       builder: (context, _) {
-        final look = Look(app.journal.settings, frosted: app.window.frosted);
+        final settings = app.journal.settings.copyWith(theme: app.shell.themePreview.value);
+        final look = Look(settings, frosted: app.window.frosted);
         return LookScope(
           look: look,
           child: DefaultTextStyle(

@@ -114,14 +114,21 @@ class AppState {
 
   void lock() {
     if (!editor.newEntry()) return; // what is not saved would be lost
-    shell.filterList(null);
+    editor.closeFind();
+    shell
+      ..filterList(null)
+      ..sidebarQuery.clear();
     journal.lock();
   }
 
   // --- moving around ---
 
   void showPage(JournalPage page) {
-    if (shell.page == JournalPage.write && page != JournalPage.write) editor.save();
+    if (shell.page == JournalPage.write && page != JournalPage.write) {
+      editor
+        ..save()
+        ..stopTyping(); // or the top bar would stay faded on the other page
+    }
     shell.show(page);
     if (page == JournalPage.write) focusEditor();
   }
