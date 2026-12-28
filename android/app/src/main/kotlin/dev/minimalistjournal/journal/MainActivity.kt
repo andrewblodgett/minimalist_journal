@@ -61,6 +61,7 @@ class MainActivity : FlutterActivity() {
         waitingForScan?.success(null) // an earlier scanner that never answered
         waitingForScan = result
         val options = ScanOptions()
+            .setCaptureActivity(PairingScanActivity::class.java)
             .setDesiredBarcodeFormats(ScanOptions.QR_CODE)
             .setPrompt("Point the camera at the code in the journal's Settings")
             .setBeepEnabled(false)

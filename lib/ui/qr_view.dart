@@ -4,18 +4,25 @@
 /// light ground, and a dark theme's inverted colours defeat many of them. The
 /// code keeps the four-module quiet zone the standard asks for, and each module
 /// is a whole number of device pixels, so no edge is blurred by anti-aliasing.
+///
+/// What a camera needs most is large modules, so it can read them from a distance
+/// it can focus at. The code is therefore drawn big, with the lowest error
+/// correction: that needs the fewest modules, and a screen has no dirt or damage
+/// to correct for.
 library;
+
+import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
 import 'package:qr/qr.dart';
 
 class QrView extends StatefulWidget {
-  const QrView(this.text, {super.key, this.targetSize = 300});
+  const QrView(this.text, {super.key, this.targetSize = 560});
 
   final String text;
 
-  /// The size it aims for, in logical pixels; it rounds down to fit whole
-  /// device pixels per module.
+  /// The size it aims for, in logical pixels. It is smaller where there is less
+  /// width, and rounds down to fit whole device pixels per module.
   final double targetSize;
 
   @override
@@ -27,7 +34,7 @@ class _QrViewState extends State<QrView> {
   late QrImage _image = _encode(widget.text);
 
   static QrImage _encode(String text) => QrImage(
-    QrCode(payload: QrPayload.fromString(text), errorCorrectLevel: QrErrorCorrectLevel.medium),
+    QrCode(payload: QrPayload.fromString(text), errorCorrectLevel: QrErrorCorrectLevel.low),
   );
 
   @override
@@ -37,10 +44,16 @@ class _QrViewState extends State<QrView> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    final devicePixels = MediaQuery.devicePixelRatioOf(context);
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) => _code(
+      math.min(widget.targetSize, constraints.maxWidth),
+      MediaQuery.devicePixelRatioOf(context),
+    ),
+  );
+
+  Widget _code(double targetSize, double devicePixels) {
     final modules = _image.moduleCount + 2 * _quietZone;
-    final pixelsPerModule = (widget.targetSize * devicePixels / modules).floorToDouble();
+    final pixelsPerModule = (targetSize * devicePixels / modules).floorToDouble();
     final module = (pixelsPerModule < 1 ? 1 : pixelsPerModule) / devicePixels;
     return CustomPaint(size: Size.square(module * modules), painter: _QrPainter(_image, module));
   }
