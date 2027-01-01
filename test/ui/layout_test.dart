@@ -5,12 +5,14 @@
 import 'package:cosmic_kit/cosmic_kit.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart' show ClipRect, ColoredBox;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:journal/core/dates.dart';
 import 'package:journal/ui/app_state.dart';
 import 'package:journal/ui/content_column.dart';
 import 'package:journal/ui/keys.dart';
 import 'package:journal/ui/shell.dart';
+import 'package:journal/ui/sidebar.dart';
 
 import 'test_app.dart';
 
@@ -90,6 +92,32 @@ void main() {
       await _settle(tester);
       expect(_sidebarOut(tester), isTrue);
       expect(tester.getTopLeft(date), before);
+    });
+
+    testWidgets('is clear whether it slid out or is pinned, with no text under it', (tester) async {
+      final app = await showApp(tester);
+      await unlock(tester, app);
+      await _settle(tester);
+      final behind = find.ancestor(of: _riverEntry, matching: find.byType(ColoredBox));
+      final editor = find.byWidgetPredicate(
+        (widget) => widget is ClipRect && widget.clipper != null,
+      );
+      double editorStart() {
+        final clip = tester.widget<ClipRect>(editor).clipper!;
+        return tester.getTopLeft(editor).dx + clip.getClip(tester.getSize(editor)).left;
+      }
+
+      expect(editorStart(), 0);
+      app.shell.openSidebar();
+      await _settle(tester);
+      final backgrounds = behind.evaluate().length;
+      final edge = editorStart();
+      expect(edge, greaterThanOrEqualTo(sidebarWidth));
+
+      app.toggleSidebarPin();
+      await _settle(tester);
+      expect(behind.evaluate().length, backgrounds);
+      expect(editorStart(), edge);
     });
 
     testWidgets('comes out from the keyboard and goes when the keyboard leaves it', (tester) async {

@@ -3,8 +3,9 @@
 /// The sidebar hides until the pointer reaches the window's left edge, then
 /// slides out over the page and hides again when the pointer leaves it (the
 /// keyboard keeps it out while it is in it). Ctrl+B, or the button in the corner,
-/// pins it beside the text instead. While the journal is locked it holds the passphrase field, and
-/// hides all the same.
+/// keeps it out, with the text beside it instead of under it. It looks the same either
+/// way: clear, so the window's glass shows through. While the journal is locked it
+/// holds the passphrase field, and hides all the same.
 ///
 /// The editor is a single column of text at your chosen width, centred on the
 /// window as far as the pinned sidebar allows (lib/ui/content_column.dart). Above
@@ -60,19 +61,19 @@ const _slideDuration = Duration(milliseconds: 180);
 /// leaving the page through its left edge counts too.
 const _edgeWidth = 8.0;
 
+/// The sidebar and the line along its right side.
+const _sidebarExtent = sidebarWidth + Hairline.thickness;
+
 class _WritePageState extends State<WritePage> with SingleTickerProviderStateMixin {
   late final _slide = AnimationController(
     vsync: this,
     duration: _slideDuration,
-    value: shell.sidebarPeeking ? 1 : 0,
+    value: shell.sidebarShown ? 1 : 0,
   );
   late final _slideIn = Tween(
     begin: const Offset(-1, 0),
     end: Offset.zero,
   ).animate(CurvedAnimation(parent: _slide, curve: Curves.easeOutCubic));
-
-  /// Kept across pinning and unpinning, which moves the editor in the tree.
-  final _editorKey = GlobalKey();
 
   Timer? _hide;
   bool _pointerIn = false;
@@ -104,7 +105,7 @@ class _WritePageState extends State<WritePage> with SingleTickerProviderStateMix
   }
 
   void _followShell() {
-    if (shell.sidebarPeeking) {
+    if (shell.sidebarShown) {
       _slide.forward();
     } else {
       _slide.reverse();
@@ -152,78 +153,83 @@ class _WritePageState extends State<WritePage> with SingleTickerProviderStateMix
       onExit: (event) => _pointerMoved(event, leftPage: true),
       child: ListenableBuilder(
         listenable: shell,
-        builder: (context, _) => shell.sidebarPinned ? _docked(context) : _overlaid(context),
+        builder: (context, _) {
+          final paneLeft = shell.sidebarPinned ? _sidebarExtent : 0.0;
+          return Stack(
+            children: [
+              Positioned.fill(
+                left: paneLeft,
+                child: ClipRect(
+                  clipper: _BesideSidebar(_slideIn, paneLeft: paneLeft),
+                  child: _EditorPane(app: app, paneLeft: paneLeft),
+                ),
+              ),
+              Positioned(
+                left: 0,
+                top: 0,
+                bottom: 0,
+                width: _sidebarExtent,
+                child: _slidingSidebar(),
+              ),
+            ],
+          );
+        },
       ),
     );
   }
 
-  /// The sidebar beside the text, fading while you type.
-  Widget _docked(BuildContext context) => Row(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      ListenableBuilder(
-        listenable: app.editor,
-        builder: (context, child) => AnimatedOpacity(
-          opacity: app.editor.typing ? 0.2 : 1,
-          duration: typingFade,
-          child: child,
-        ),
-        child: SizedBox(
-          width: sidebarWidth,
-          child: Sidebar(app: app),
-        ),
-      ),
-      const Hairline(vertical: true),
-      Expanded(
-        child: _EditorPane(key: _editorKey, app: app, paneLeft: sidebarWidth + Hairline.thickness),
-      ),
-    ],
-  );
-
-  /// The text alone, with the sidebar sliding out over it when peeking.
-  Widget _overlaid(BuildContext context) => Stack(
-    children: [
-      Positioned.fill(
-        child: _EditorPane(key: _editorKey, app: app, paneLeft: 0),
-      ),
-      Positioned(
-        left: 0,
-        top: 0,
-        bottom: 0,
-        width: sidebarWidth + Hairline.thickness,
-        child: AnimatedBuilder(
-          animation: _slide,
-          builder: (context, child) => Offstage(offstage: _slide.isDismissed, child: child),
-          child: SlideTransition(
-            position: _slideIn,
-            child: MouseRegion(
-              onEnter: (_) => _pointerOverSidebar(true),
-              onExit: (_) => _pointerOverSidebar(false),
-              child: Focus(
-                focusNode: _sidebarFocus,
-                onFocusChange: (focused) {
-                  if (!focused) _hideSoon();
-                },
-                child: ColoredBox(
-                  color: Look.of(context).colors.panel,
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      SizedBox(
-                        width: sidebarWidth,
-                        child: Sidebar(app: app),
-                      ),
-                      const Hairline(vertical: true),
-                    ],
-                  ),
-                ),
-              ),
-            ),
+  Widget _slidingSidebar() => AnimatedBuilder(
+    animation: _slide,
+    builder: (context, child) => Offstage(offstage: _slide.isDismissed, child: child),
+    child: SlideTransition(
+      position: _slideIn,
+      child: MouseRegion(
+        onEnter: (_) => _pointerOverSidebar(true),
+        onExit: (_) => _pointerOverSidebar(false),
+        child: Focus(
+          focusNode: _sidebarFocus,
+          onFocusChange: (focused) {
+            if (!focused) _hideSoon();
+          },
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SizedBox(width: sidebarWidth, child: _fadingSidebar()),
+              const Hairline(vertical: true),
+            ],
           ),
         ),
       ),
-    ],
+    ),
   );
+
+  /// The entries, faded while you type.
+  Widget _fadingSidebar() => ListenableBuilder(
+    listenable: app.editor,
+    builder: (context, child) =>
+        AnimatedOpacity(opacity: app.editor.typing ? 0.2 : 1, duration: typingFade, child: child),
+    child: Sidebar(app: app),
+  );
+}
+
+/// Leaves out the part of the editor's pane that the sidebar covers as it slides.
+/// The sidebar has no background, so the text would show through it.
+class _BesideSidebar extends CustomClipper<Rect> {
+  _BesideSidebar(this.slide, {required this.paneLeft}) : super(reclip: slide);
+
+  final Animation<Offset> slide;
+
+  /// How far the pane starts from the window's left edge.
+  final double paneLeft;
+
+  @override
+  Rect getClip(Size size) {
+    final sidebarRight = _sidebarExtent * (1 + slide.value.dx);
+    return Rect.fromLTRB(math.max(0, sidebarRight - paneLeft), 0, size.width, size.height);
+  }
+
+  @override
+  bool shouldReclip(_BesideSidebar old) => old.slide != slide || old.paneLeft != paneLeft;
 }
 
 /// Keeps the entries beside the page, or puts them away, for someone who has not
@@ -256,7 +262,7 @@ class _SidebarButton extends StatelessWidget {
 }
 
 class _EditorPane extends StatefulWidget {
-  const _EditorPane({super.key, required this.app, required this.paneLeft});
+  const _EditorPane({required this.app, required this.paneLeft});
 
   final AppState app;
 
