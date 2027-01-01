@@ -41,6 +41,19 @@ void main() {
     expect(best.days, 199);
   });
 
+  test('a plain tie is still found among many trackers', () {
+    final random = math.Random(3);
+    final sleep = _drifting(random, 120, 0.2);
+    final relations = trackerRelations([
+      _tracker('Sleep', sleep),
+      _tracker('Energy', [for (final hours in sleep) hours + 0.1 * _normal(random)]),
+      for (var i = 0; i < 10; i++) _tracker('Unrelated $i', _drifting(random, 120, 0.2)),
+    ]);
+    expect(relations.tested, 198);
+    final best = relations.found.first;
+    expect((best.first.label, best.second.label, best.lag), ('Sleep', 'Energy', 0));
+  });
+
   test('lasting moods that have nothing to do with each other are rarely tied', () {
     final random = math.Random(2);
     var byBlocks = 0, byFormula = 0;

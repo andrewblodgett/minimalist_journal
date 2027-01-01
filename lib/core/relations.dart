@@ -7,9 +7,11 @@
 /// How often would chance alone give a ρ that large? The usual formula assumes every
 /// day is independent of the last, and days are not: a good mood often lasts. So
 /// chance is simulated instead. One tracker's days are cut into weeks, the weeks are
-/// shuffled, and ρ is worked out again, [_shuffles] times. That breaks any tie
-/// between the two trackers but keeps each one's own runs of similar days. The p-value
-/// is the share of shuffles with a ρ at least as large.
+/// shuffled, and ρ is worked out again, thousands of times ([_shufflesFor]). That breaks
+/// any tie between the two trackers but keeps each one's own runs of similar days. The
+/// p-value is the share of shuffles with a ρ at least as large. A pair that chance keeps
+/// matching is not worth thousands of shuffles, so its shuffling stops early, which
+/// leaves p sound (Besag and Clifford, "Sequential Monte Carlo p-values", 1991).
 ///
 /// Testing many pairs finds "significant" ones by luck, so Holm's method sets the bar
 /// by how many were tried: the chance of even one false find stays under
@@ -32,7 +34,19 @@ const fewestPairedDays = 8 * blockDays;
 
 const falseFindRate = 0.05;
 
-const _shuffles = 2000;
+const _fewestShuffles = 2000;
+
+/// How many shuffles may do as well as a pair that only just stands out.
+const _luckyShuffles = 5;
+
+/// Once this many shuffles have done as well as the real days, p is known well enough.
+const _enoughMatches = 50;
+
+/// The most times to shuffle each of [pairings] pairs. The smallest p that n shuffles
+/// can give is 1 / (n + 1), while Holm's bar falls to [falseFindRate] / [pairings], so
+/// more pairs need more shuffles or none could ever pass.
+int _shufflesFor(int pairings) =>
+    math.max(_fewestShuffles, (_luckyShuffles * pairings / falseFindRate).ceil());
 
 /// Two trackers compared: [first] on a day with [second] [lag] days later.
 class Relation {
@@ -67,12 +81,12 @@ class Relations {
   final int tested;
 }
 
-Relations trackerRelations(List<FieldSummary> summaries, {int shuffles = _shuffles}) {
+Relations trackerRelations(List<FieldSummary> summaries) {
   final series = [
     for (final summary in summaries)
       if (_daily(summary) case final days?) (summary.field, days),
   ];
-  final tested = [
+  final pairings = [
     for (final (i, (first, firstDays)) in series.indexed)
       for (final (j, (second, secondDays)) in series.indexed)
         for (final lag in [0, 1])
@@ -80,15 +94,13 @@ Relations trackerRelations(List<FieldSummary> summaries, {int shuffles = _shuffl
           if (i < j || (i != j && lag > 0))
             if (pairDays(firstDays, secondDays, lag: lag) case final pairs
                 when pairs.length >= fewestPairedDays)
-              if (correlate(pairs, shuffles: shuffles) case (:final rho, :final p)?)
-                Relation(
-                  first: first,
-                  second: second,
-                  lag: lag,
-                  rho: rho,
-                  p: p,
-                  days: pairs.length,
-                ),
+              (first: first, second: second, lag: lag, pairs: pairs),
+  ];
+  final shuffles = _shufflesFor(pairings.length);
+  final tested = [
+    for (final (:first, :second, :lag, :pairs) in pairings)
+      if (correlate(pairs, shuffles: shuffles) case (:final rho, :final p)?)
+        Relation(first: first, second: second, lag: lag, rho: rho, p: p, days: pairs.length),
   ];
   return Relations(found: _standOut(tested), tested: tested.length);
 }
@@ -114,8 +126,11 @@ List<(double, double)> pairDays(
 ];
 
 /// Spearman's ρ for [pairs] (in the order of their days) and its p-value, or null
-/// when either side never changes.
-({double rho, double p})? correlate(List<(double, double)> pairs, {int shuffles = _shuffles}) {
+/// when either side never changes. Shuffles at most [shuffles] times.
+({double rho, double p})? correlate(
+  List<(double, double)> pairs, {
+  int shuffles = _fewestShuffles,
+}) {
   final first = _standardized(_ranks([for (final (a, _) in pairs) a]));
   final second = _standardized(_ranks([for (final (_, b) in pairs) b]));
   if (first == null || second == null) return null;
@@ -140,9 +155,10 @@ List<(double, double)> pairDays(
   final random = math.Random(0);
   final threshold = rho.abs() - 1e-12; // a rounding error is not a smaller ρ
   var asLarge = 0;
-  for (var i = 0; i < shuffles; i++) {
+  for (var done = 1; done <= shuffles; done++) {
     order.shuffle(random);
     if (rhoWith(order).abs() >= threshold) asLarge++;
+    if (asLarge == _enoughMatches) return (rho: rho, p: asLarge / done);
   }
   // The order the days really came in is one of the possible shuffles too.
   return (rho: rho, p: (asLarge + 1) / (shuffles + 1));
