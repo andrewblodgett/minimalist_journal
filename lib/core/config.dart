@@ -55,6 +55,8 @@ class Config {
     this.syncBranch = 'main',
     this.home,
     this.sidebarPinned = false,
+    this.lockWhenIdle,
+    this.lockOnSleep = false,
   });
 
   /// Empty means the default location.
@@ -71,6 +73,13 @@ class Config {
   /// Whether the entry sidebar stays beside the text on this screen.
   final bool sidebarPinned;
 
+  /// How long this computer goes unused before the journal locks, or null for
+  /// never.
+  final Duration? lockWhenIdle;
+
+  /// Whether the journal locks when this computer goes to sleep.
+  final bool lockOnSleep;
+
   String vaultRoot(Places places) {
     final override = Platform.environment['JOURNAL_VAULT'];
     if (override != null && override.isNotEmpty) return override;
@@ -85,21 +94,41 @@ class Config {
     String? syncBranch,
     Location? home,
     bool? sidebarPinned,
+    bool? lockOnSleep,
+  }) => _with(
+    vaultPath: vaultPath,
+    syncRepo: syncRepo,
+    syncBranch: syncBranch,
+    home: home ?? this.home,
+    sidebarPinned: sidebarPinned,
+    lockWhenIdle: lockWhenIdle,
+    lockOnSleep: lockOnSleep,
+  );
+
+  Config withoutSync() => copyWith(syncRepo: '', syncBranch: 'main');
+
+  Config withoutHome() => _with(home: null, lockWhenIdle: lockWhenIdle);
+
+  Config lockingWhenIdle(Duration? idle) => _with(home: home, lockWhenIdle: idle);
+
+  /// The one place that copies every field. Those that can be null have to be given,
+  /// since null cannot mean "as it was" for them.
+  Config _with({
+    required Location? home,
+    required Duration? lockWhenIdle,
+    String? vaultPath,
+    String? syncRepo,
+    String? syncBranch,
+    bool? sidebarPinned,
+    bool? lockOnSleep,
   }) => Config(
     vaultPath: vaultPath ?? this.vaultPath,
     syncRepo: syncRepo ?? this.syncRepo,
     syncBranch: syncBranch ?? this.syncBranch,
-    home: home ?? this.home,
+    home: home,
     sidebarPinned: sidebarPinned ?? this.sidebarPinned,
-  );
-
-  Config withoutSync() => Config(vaultPath: vaultPath, home: home, sidebarPinned: sidebarPinned);
-
-  Config withoutHome() => Config(
-    vaultPath: vaultPath,
-    syncRepo: syncRepo,
-    syncBranch: syncBranch,
-    sidebarPinned: sidebarPinned,
+    lockWhenIdle: lockWhenIdle,
+    lockOnSleep: lockOnSleep ?? this.lockOnSleep,
   );
 
   Map<String, Object> toJson() => {
@@ -108,6 +137,8 @@ class Config {
     'sync_branch': syncBranch,
     if (home != null) 'home': home!.toJson(),
     'sidebar_pinned': sidebarPinned,
+    if (lockWhenIdle != null) 'lock_when_idle_minutes': lockWhenIdle!.inMinutes,
+    'lock_on_sleep': lockOnSleep,
   };
 
   static Config fromJson(Map<String, Object?> json) {
@@ -119,6 +150,11 @@ class Config {
       syncBranch: text('sync_branch', 'main'),
       home: Location.fromJson(json['home']),
       sidebarPinned: json['sidebar_pinned'] == true,
+      lockWhenIdle: switch (json['lock_when_idle_minutes']) {
+        final int minutes when minutes > 0 => Duration(minutes: minutes),
+        _ => null,
+      },
+      lockOnSleep: json['lock_on_sleep'] == true,
     );
   }
 }

@@ -33,7 +33,11 @@ String toMarkdown(Entry entry, {Map<String, String> trackerLabels = const {}}) {
       '${jsonEncode(trackerLabels[key] ?? key)}: ${jsonEncode(value)}',
     '---',
   ];
-  return '${front.join('\n')}\n\n${entry.body.trimRight()}\n';
+  final notes = [
+    for (final note in entry.laterNotes)
+      '\n## Later, ${fullDate(note.at.wall)}\n\n${note.text.trimRight()}\n',
+  ];
+  return '${front.join('\n')}\n\n${entry.body.trimRight()}\n${notes.join()}';
 }
 
 /// Write every entry into [folder], oldest first. Returns the files written.

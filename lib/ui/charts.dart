@@ -330,7 +330,7 @@ class LogLogPlot extends StatefulWidget {
     this.height = 220,
   });
 
-  final LineFit fit;
+  final PlotLine fit;
 
   /// What a point (in log10 coordinates) stands for, for its tip.
   final String Function(double x, double y) describe;
@@ -377,7 +377,7 @@ class _LogLogPlotState extends State<LogLogPlot> {
 
 /// Where things go in a log-log plot.
 class _PlotFrame {
-  _PlotFrame(LineFit fit, this.size, this.style) {
+  _PlotFrame(PlotLine fit, this.size, this.style) {
     final xs = [for (final (x, _) in fit.points) x];
     final ys = [for (final (_, y) in fit.points) y];
     xLow = xs.reduce(math.min).floor();
@@ -428,7 +428,7 @@ class _LogLogPainter extends CustomPainter {
   _LogLogPainter(this.frame, this.fit, this.look, this.hovered);
 
   final _PlotFrame frame;
-  final LineFit fit;
+  final PlotLine fit;
   final Look look;
   final int? hovered;
 
@@ -455,14 +455,19 @@ class _LogLogPainter extends CustomPainter {
 
     final xs = [for (final (x, _) in fit.points) x];
     final from = xs.reduce(math.min), to = xs.reduce(math.max);
-    canvas.drawLine(
-      f.at(from, fit.intercept + fit.slope * from),
-      f.at(to, fit.intercept + fit.slope * to),
-      Paint()
-        ..color = colors.ink
-        ..strokeWidth = 2
-        ..strokeCap = StrokeCap.round,
-    );
+    // A line fitted to some of the points can pass far from the others.
+    canvas
+      ..save()
+      ..clipRect(Rect.fromLTRB(f.left, _PlotFrame.top, f.right, f.bottom))
+      ..drawLine(
+        f.at(from, fit.intercept + fit.slope * from),
+        f.at(to, fit.intercept + fit.slope * to),
+        Paint()
+          ..color = colors.ink
+          ..strokeWidth = 2
+          ..strokeCap = StrokeCap.round,
+      )
+      ..restore();
     for (final (index, (x, y)) in fit.points.indexed) {
       paintDot(canvas, f.at(x, y), index == hovered ? 5 : 3.5, colors.detail, colors.panel);
     }

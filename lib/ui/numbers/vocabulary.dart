@@ -34,7 +34,8 @@ class VocabularySection extends StatelessWidget {
       if (zipf != null)
         (
           'Zipf exponent s',
-          '${zipf.exponent.toStringAsFixed(2)}    R² ${zipf.rSquared.toStringAsFixed(3)}',
+          '${zipf.exponent.toStringAsFixed(2)} ± ${zipf.error.toStringAsFixed(2)}    '
+              'p ${zipf.plausibility.toStringAsFixed(2)}',
         ),
       if (heaps != null)
         (
@@ -96,8 +97,8 @@ class VocabularySection extends StatelessWidget {
                           '${zipf.exponent.toStringAsFixed(2)} log r',
                       explanation:
                           'Zipf’s law: your r-th most used word appears about C / r^s times. '
-                          'Most English prose has s near 1. Fitted to words used at least '
-                          'twice.',
+                          'Most English prose has s near 1. Fitted by maximum likelihood to '
+                          'words used at least ${_times(zipf.fewestUses)}. ${_verdict(zipf)}',
                     ),
                   if (heaps != null)
                     _Law(
@@ -124,6 +125,23 @@ class VocabularySection extends StatelessWidget {
       ],
     );
   }
+}
+
+String _times(int count) => switch (count) {
+  1 => 'once',
+  2 => 'twice',
+  _ => '$count times',
+};
+
+/// What the test of Zipf's law says, in words. 0.1 is where its authors draw the line.
+String _verdict(ZipfFit zipf) {
+  final percent = (zipf.plausibility * 100).round();
+  final share =
+      'made-up words that follow the law exactly fit it this badly '
+      '${percent == 0 ? 'less than 1' : percent}% of the time (p)';
+  return zipf.plausibility < 0.1
+      ? 'Yours probably do not follow it: $share.'
+      : 'Yours could well follow it: $share.';
 }
 
 class _Law extends StatelessWidget {

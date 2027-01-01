@@ -4,6 +4,8 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:journal/core/crypto.dart' as crypto;
 import 'package:journal/core/entry.dart';
+import 'package:journal/core/export.dart';
+import 'package:journal/core/files.dart';
 import 'package:journal/core/moment.dart';
 import 'package:journal/core/trash.dart';
 import 'package:journal/core/vault.dart';
@@ -117,6 +119,35 @@ void main() {
 
     final bodies = (await unlocked.loadAll()).entries.map((e) => e.body).toSet();
     expect(bodies, {'theirs', 'mine'});
+  });
+
+  group('later notes', () {
+    final entry = Entry.create(body: 'The day.', at: Moment.wall(2026, 1, 1));
+    LaterNote note(int day, String text) => LaterNote(Moment.wall(2026, 2, day), text);
+
+    test('are kept with the entry, which reads the same without them', () {
+      final noted = entry.copyWith(laterNotes: [note(1, 'I was wrong.')]);
+      expect(Entry.fromJson(noted.toJson()).laterNotes, noted.laterNotes);
+      expect(noted.allText, 'The day.\n\nI was wrong.');
+      expect(entry.toMap().containsKey('later_notes'), isFalse);
+      expect(toMarkdown(noted), contains('## Later, Sunday 1 February 2026\n\nI was wrong.'));
+    });
+
+    test('added on two computers at once are all kept, once', () async {
+      final root = Directory.systemTemp.createTempSync('vault-test-').path;
+      final vault = await Vault.create(root, 'pass', kdf: _quickKdf);
+      final shared = note(1, 'shared');
+      final here = entry.copyWith(laterNotes: [shared, note(3, 'here')]);
+      final there = entry.copyWith(laterNotes: [shared, note(2, 'there')]);
+      vault.save(here);
+      final copy = conflictCopyName('${entry.id}.json', '0' * 40);
+      File('$root/entries/$copy').writeAsBytesSync(sealEntry(vault.publicKey, there));
+
+      final loaded = (await vault.loadAll()).entries;
+      expect(loaded.single.laterNotes.map((n) => n.text), ['shared', 'there', 'here']);
+      expect(vault.load(entry.id).laterNotes, hasLength(3), reason: 'and written to the disk');
+      expect((await vault.loadAll()).entries.single.laterNotes, hasLength(3));
+    });
   });
 
   test('two devices settling the same conflict copy end with one entry', () async {

@@ -93,7 +93,7 @@ void main() {
       };
       final fit = zipfFit(counts)!;
       expect(fit.exponent, closeTo(exponent, 0.03));
-      expect(fit.rSquared, greaterThan(0.99));
+      expect(fit.plausibility, greaterThan(0.1));
     }
     for (final beta in [0.45, 0.6]) {
       const k = 4.0;

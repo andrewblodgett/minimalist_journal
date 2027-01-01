@@ -462,7 +462,8 @@ class UnlockedVault extends Vault {
   }
 
   /// Turn each conflict copy into an entry of its own, unless the same version is
-  /// already here, and delete the copy. Returns the entries this added.
+  /// already here, and delete the copy. Returns the entries this added. Where only
+  /// the later notes differ, the version here takes in the copy's, in [entries].
   ///
   /// Two devices may each settle the same copy before syncing again. Because the
   /// new id comes from the copy's file name, both produce the same id, and
@@ -474,17 +475,28 @@ class UnlockedVault extends Vault {
     Map<String, _Known> known,
   ) {
     String version(Entry e) => '${e.created.utc.microsecondsSinceEpoch}\u0000${e.body}';
-    final versions = {for (final e in entries) version(e)};
+    final versions = {for (final e in entries) version(e): e};
     final ids = {for (final e in entries) e.id};
     final added = <Entry>[];
+    void keep(Entry entry) {
+      final saved = save(entry);
+      final sha = blobSha(File(saved).readAsBytesSync());
+      known[saved] = (stamp: _stampOf(saved)!, sha: sha, entry: entry);
+      versions[version(entry)] = entry;
+    }
+
     for (final (path, copy) in copies) {
       final separate = copy.copyWith(id: uuid5(conflictCopyNamespace, _fileStem(path)));
-      if (!versions.contains(version(copy)) && !ids.contains(separate.id)) {
-        final saved = save(separate);
-        final sha = blobSha(File(saved).readAsBytesSync());
-        known[saved] = (stamp: _stampOf(saved)!, sha: sha, entry: separate);
-        versions.add(version(separate));
-        ids.add(separate.id);
+      final same = versions[version(copy)];
+      if (same != null) {
+        final merged = same.withNotesOf(copy);
+        if (merged.laterNotes.length > same.laterNotes.length) {
+          keep(merged);
+          final list = added.contains(same) ? added : entries;
+          list[list.indexOf(same)] = merged;
+        }
+      } else if (ids.add(separate.id)) {
+        keep(separate);
         added.add(separate);
       }
       final file = File(path);
@@ -525,11 +537,15 @@ _Opened _openFiles(List<int> seed, List<String> paths) {
 final _cacheKeyInfo = utf8.encode('minimalist-journal/unlock-cache-key/v1');
 final _cacheAd = utf8.encode('minimalist-journal/unlock-cache/v1');
 
+/// Goes up when an entry gains a field: a cache written by a version of the app that
+/// did not know the field would hide it.
+const _cacheVersion = 2;
+
 /// Runs in a background isolate. Layout: 12-byte nonce, then the sealed JSON.
 List<int> _encodeCache(List<int> seed, Map<String, Entry> bySha) {
   final plaintext = utf8.encode(
     jsonEncode({
-      'v': 1,
+      'v': _cacheVersion,
       'entries': {for (final MapEntry(:key, :value) in bySha.entries) key: value.toMap()},
     }),
   );
@@ -544,7 +560,7 @@ Map<String, Entry> _decodeCache(List<int> seed, List<int> data) {
   final nonce = data.sublist(0, crypto.nonceSize);
   final plaintext = crypto.aeadDecrypt(key, nonce, data.sublist(crypto.nonceSize), _cacheAd);
   final record = jsonDecode(utf8.decode(plaintext)) as Map<String, Object?>;
-  if (record['v'] != 1) return {};
+  if (record['v'] != _cacheVersion) return {};
   final entries = record['entries']! as Map<String, Object?>;
   return {
     for (final MapEntry(:key, :value) in entries.entries)

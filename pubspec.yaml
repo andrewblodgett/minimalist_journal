@@ -33,6 +33,7 @@ flutter:
   uses-material-design: false
   assets:
     - assets/prompts.txt
+    - assets/places.tsv.gz
     - assets/map/
     - assets/words/
   # fonts: begin (written by tool/build_fonts.dart)

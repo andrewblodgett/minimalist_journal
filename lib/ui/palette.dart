@@ -404,7 +404,7 @@ class EntryPicker extends StatelessWidget {
 }
 
 PickerItem<Entry> _entryItem(Entry entry, String query) {
-  final (text, spans) = snippet(entry.body, query: query, limit: 140);
+  final (text, spans) = snippet(entry.allText, query: query, limit: 140);
   return PickerItem(
     entry,
     entryDate(entry),

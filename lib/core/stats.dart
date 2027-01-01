@@ -1,16 +1,14 @@
 /// Numbers about your writing. Every function here is pure: entries in, numbers out.
 ///
-/// Two fits describe your vocabulary, both straight lines on log-log axes found
-/// by least squares:
+/// Two laws describe your vocabulary, both straight lines on log-log axes:
 ///
 /// - Zipf's law: the r-th most frequent word appears about C / r^s times, so
-///   log f = log C - s log r. Natural language usually gives s near 1.
+///   log f = log C - s log r. Natural language usually gives s near 1. It is fitted
+///   by maximum likelihood, and tested (see power_law.dart).
 /// - Heaps' law: after n words you have used about V(n) = K n^β distinct words,
 ///   so log V = log K + β log n, with β typically between 0.4 and 0.6. Unlike the
 ///   plain type-token ratio (distinct / total), β does not shrink just because
-///   you wrote more.
-///
-/// R² is reported with each fit, so you can see how straight the line really is.
+///   you wrote more. It is fitted by least squares, with its R².
 library;
 
 import 'dart:math' as math;
@@ -18,6 +16,8 @@ import 'dart:math' as math;
 import 'entry.dart';
 import 'forms.dart';
 import 'moment.dart';
+import 'power_law.dart';
+import 'relations.dart';
 import 'text.dart';
 
 /// Common English function words, left out of the personal dictionary (not the fits).
@@ -52,6 +52,14 @@ Day dayOf(Moment moment) {
   final wall = moment.wall;
   return DateTime.utc(wall.year, wall.month, wall.day);
 }
+
+/// The entries from the same day of earlier years as [day], in their order.
+List<Entry> onThisDay(List<Entry> entries, Day day) => [
+  for (final entry in entries)
+    if (dayOf(entry.created) case Day(:final year, month: final m, day: final d)
+        when year < day.year && m == day.month && d == day.day)
+      entry,
+];
 
 Day addDays(Day day, int days) => day.add(Duration(days: days));
 
@@ -294,15 +302,18 @@ Vocabulary vocabulary(Map<String, int> counts) => Vocabulary(
   counts.values.where((n) => n == 1).length,
 );
 
-/// y = intercept + slope · x, fitted by least squares, with its R².
-class LineFit {
-  const LineFit(this.slope, this.intercept, this.rSquared, this.points);
+/// y = intercept + slope · x, and the points it is drawn among.
+class PlotLine {
+  const PlotLine(this.slope, this.intercept, this.points);
   final double slope;
   final double intercept;
-  final double rSquared;
-
-  /// The (x, y) pairs the line was fitted to.
   final List<(double, double)> points;
+}
+
+/// A line fitted to its points by least squares, with its R².
+class LineFit extends PlotLine {
+  const LineFit(super.slope, super.intercept, this.rSquared, super.points);
+  final double rSquared;
 }
 
 LineFit? fitLine(List<(double, double)> points) {
@@ -340,27 +351,49 @@ List<int> geometricPositions(int limit, {int start = 1, double ratio = 1.2}) {
 double _log10(num x) => math.log(x) / math.ln10;
 
 class ZipfFit {
-  const ZipfFit(this.exponent, this.rSquared, this.line);
+  const ZipfFit({
+    required this.exponent,
+    required this.error,
+    required this.fewestUses,
+    required this.plausibility,
+    required this.line,
+  });
 
   /// s in f(r) = C / r^s.
   final double exponent;
-  final double rSquared;
+
+  /// The standard error of [exponent].
+  final double error;
+
+  /// The law was fitted to words used at least this often.
+  final int fewestUses;
+
+  /// How often words that truly follow the law would fit it as badly as yours (see
+  /// power_law.dart). Under 0.1, Zipf's law is probably not what yours follow.
+  final double plausibility;
 
   /// In log10 space: x = log rank, y = log frequency.
-  final LineFit line;
+  final PlotLine line;
 }
 
-/// Fit log frequency against log rank over words used at least [minCount] times
-/// (words used once all tie for last place and would flatten the tail).
-ZipfFit? zipfFit(Map<String, int> counts, {int minCount = 2}) {
-  final frequencies = counts.values.where((c) => c >= minCount).toList()
-    ..sort((a, b) => b.compareTo(a));
-  if (frequencies.length < 10) return null;
-  final line = fitLine([
-    for (final rank in geometricPositions(frequencies.length))
-      (_log10(rank), _log10(frequencies[rank - 1])),
-  ]);
-  return line == null ? null : ZipfFit(-line.slope, line.rSquared, line);
+/// Fit Zipf's law to how often each word is used, by maximum likelihood.
+ZipfFit? zipfFit(Map<String, int> counts) {
+  final frequencies = counts.values.toList()..sort((a, b) => b.compareTo(a));
+  final law = fitPowerLaw(frequencies);
+  if (law == null) return null;
+  final exponent = 1 / (law.alpha - 1);
+  return ZipfFit(
+    exponent: exponent,
+    error: exponent / math.sqrt(law.tail),
+    fewestUses: law.from,
+    plausibility: plausibility(frequencies, law),
+    // The law fixes the slope. The line goes through the last word it was fitted to:
+    // the one ranked [law.tail], used [law.from] times.
+    line: PlotLine(-exponent, _log10(law.from) + exponent * _log10(law.tail), [
+      for (final rank in geometricPositions(frequencies.length))
+        (_log10(rank), _log10(frequencies[rank - 1])),
+    ]),
+  );
 }
 
 class HeapsFit {
@@ -515,6 +548,7 @@ class Report {
     required this.zipf,
     required this.heaps,
     required this.trackers,
+    required this.relations,
   });
 
   final Day today;
@@ -535,6 +569,9 @@ class Report {
   final HeapsFit? heaps;
   final List<FieldSummary> trackers;
 
+  /// Which of them move together.
+  final Relations relations;
+
   /// True while every word is "new this month", which makes that list meaningless.
   bool get startedThisMonth => firstEntry != null && !firstEntry!.isBefore(monthStart);
 }
@@ -549,6 +586,7 @@ Report report(List<Entry> entries, Moment now, {List<TrackerField> fields = cons
   final wall = now.wall;
   final today = DateTime.utc(wall.year, wall.month, wall.day);
   final monthStart = Moment(DateTime.utc(wall.year, wall.month).subtract(now.offset), now.offset);
+  final trackers = trackerSummaries(entries, fields);
   return Report(
     today: today,
     monthStart: monthStart,
@@ -566,6 +604,7 @@ Report report(List<Entry> entries, Moment now, {List<TrackerField> fields = cons
     vocabulary: vocabulary(counts),
     zipf: zipfFit(counts),
     heaps: heapsFit([for (final (_, tokens) in written) ...tokens]),
-    trackers: trackerSummaries(entries, fields),
+    trackers: trackers,
+    relations: trackerRelations(trackers),
   );
 }

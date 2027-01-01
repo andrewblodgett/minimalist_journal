@@ -34,13 +34,13 @@ List<String> parseQuery(String query) {
 
 RegExp _pattern(String term) => RegExp(RegExp.escape(term), caseSensitive: false, unicode: true);
 
-/// Entries containing every term, in their original order (newest first).
+/// Entries containing every term, in the text or a later note, in their original order (newest first).
 List<Entry> search(List<Entry> entries, String query) {
   final patterns = parseQuery(query).map(_pattern).toList();
   if (patterns.isEmpty) return entries;
   return [
     for (final entry in entries)
-      if (patterns.every((pattern) => pattern.hasMatch(entry.body))) entry,
+      if (patterns.every((pattern) => pattern.hasMatch(entry.allText))) entry,
   ];
 }
 
