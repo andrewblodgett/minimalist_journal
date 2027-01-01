@@ -12,6 +12,7 @@ import 'package:flutter/widgets.dart';
 import 'app_state.dart';
 import 'editor_session.dart' show typingFade;
 import 'shell.dart';
+import 'sync_controller.dart';
 import 'typography.dart';
 
 class TopBar extends StatelessWidget {
@@ -20,12 +21,14 @@ class TopBar extends StatelessWidget {
   final AppState app;
 
   /// Faded while you type, if Settings says so, unless something in it is in
-  /// use: a sheet open under it, or a chord half pressed.
+  /// use (a sheet open under it, or a chord half pressed), or it has to say that
+  /// what you type is not being saved.
   bool get _faded =>
       app.journal.settings.fadeTopBar &&
       app.editor.typing &&
       app.shell.sheet == null &&
-      app.shell.pendingChord == null;
+      app.shell.pendingChord == null &&
+      app.journal.saveProblem == null;
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -141,7 +144,8 @@ class _CommandCenter extends StatelessWidget {
   }
 }
 
-/// Sync status, or the first key of a chord while it waits for the second.
+/// How things stand: a chord's first key while it waits for the second, a save that
+/// failed, that the journal is locked, or how sync is going.
 class _Status extends StatelessWidget {
   const _Status({required this.app});
 
@@ -149,49 +153,75 @@ class _Status extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final look = Look.of(context);
-    final quiet = TitleBarStyle.of(context).text.color!;
-    final journal = app.journal, shell = app.shell;
+    final journal = app.journal, sync = app.journal.sync, shell = app.shell;
     return ListenableBuilder(
-      listenable: Listenable.merge([journal, shell]),
+      listenable: Listenable.merge([journal, sync, shell]),
       builder: (context, _) {
-        final chord = shell.pendingChord;
-        // The passphrase field is out of sight in the sidebar, so the bar
-        // says the journal is locked, and leads to the field.
-        if (chord == null && journal.isLocked) {
-          return TextLink(
-            'locked',
-            style: look.type.small.copyWith(color: quiet),
-            onTap: app.focusUnlock,
+        if (shell.pendingChord case final chord?) {
+          return IgnorePointer(child: _text(context, '$chord …'));
+        }
+        if (journal.saveProblem case final problem?) {
+          return _link(
+            context,
+            'not saved: $problem',
+            tip: 'What you wrote is still here, and the journal keeps trying. Click to try now.',
+            onTap: app.saveEverything,
+            isProblem: true,
           );
         }
-        final String text;
-        if (chord != null) {
-          text = '$chord …';
-        } else if (journal.syncConfigured) {
-          text = journal.syncFailed ? 'sync failed' : journal.syncStatus;
-        } else {
-          text = '';
+        // The passphrase field is out of sight in the sidebar, so the bar
+        // says the journal is locked, and leads to the field.
+        if (journal.isLocked) {
+          return _link(context, 'locked', tip: 'Unlock the journal', onTap: app.focusUnlock);
         }
-        final status = Text(
-          text,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: look.type.small.copyWith(color: quiet),
-        );
-        if (chord != null || !journal.syncConfigured) return IgnorePointer(child: status);
-        // The status doubles as "sync now", and its tooltip says why a sync failed.
-        return Clickable(
-          onTap: journal.syncNow,
-          tooltip: journal.syncFailed ? journal.syncStatus : 'Sync now',
-          builder: (context, hovered, focused) => DefaultTextStyle.merge(
-            style: TextStyle(color: hovered ? look.colors.ink : null),
-            child: status,
-          ),
+        if (!sync.configured) return const SizedBox.shrink();
+        final status = sync.status;
+        return _link(
+          context,
+          status.label,
+          tip: switch (status) {
+            SyncFailed() || WaitingForNetwork() => status.detail,
+            Synced(:final setAside) when setAside.isNotEmpty => status.detail,
+            _ => 'Sync now',
+          },
+          onTap: status is SyncNeedsAnswer
+              ? () => shell.showSettings(SettingsSection.sync)
+              : sync.syncNow,
+          isProblem: status is SyncFailed,
         );
       },
     );
   }
+
+  Widget _link(
+    BuildContext context,
+    String text, {
+    required String tip,
+    required VoidCallback onTap,
+    bool isProblem = false,
+  }) => HoverTip(
+    message: tip,
+    child: Clickable(
+      onTap: onTap,
+      tooltip: tip,
+      builder: (context, hovered, focused) {
+        final colors = Look.of(context).colors;
+        return _text(
+          context,
+          text,
+          color: hovered || focused ? colors.ink : (isProblem ? colors.error : null),
+        );
+      },
+    ),
+  );
+
+  Widget _text(BuildContext context, String text, {Color? color}) => Text(
+    text,
+    maxLines: 1,
+    overflow: TextOverflow.ellipsis,
+    style: Look.of(context).type.small
+        .copyWith(color: color ?? TitleBarStyle.of(context).text.color),
+  );
 }
 
 class _MagnifierGlyph extends CustomPainter {

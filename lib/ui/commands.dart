@@ -157,8 +157,8 @@ List<Command> buildCommands(AppState app) {
       id: 'journal.sync',
       title: 'Sync now',
       group: CommandGroup.entries,
-      run: journal.syncNow,
-      available: () => journal.syncConfigured,
+      run: journal.sync.syncNow,
+      available: () => journal.sync.configured,
     ),
     Command(
       id: 'journal.lock',

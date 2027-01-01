@@ -38,7 +38,7 @@ double contentWidth(BuildContext context) =>
   return (left: centred.clamp(0.0, paneWidth - width), width: width);
 }
 
-/// Sets Column width so that the column's right edge lands where the pointer
+/// Previews Column width so that the column's right edge lands where the pointer
 /// is: [placeColumn] solved for the width. [pointer] is a global position, and
 /// [pane] the box the column is placed in.
 void dragColumnEdge(
@@ -60,7 +60,7 @@ void dragColumnEdge(
       .toInt();
   final settings = journal.settings;
   if (characters != settings.columnWidth) {
-    journal.changeSettings(settings.copyWith(columnWidth: characters));
+    journal.previewSettings(settings.copyWith(columnWidth: characters));
   }
 }
 
@@ -70,12 +70,20 @@ const gripWidth = 16.0;
 /// The column's right edge, to drag. A hairline shows while the pointer is
 /// over it, and the width in characters while dragging.
 class ColumnGrip extends StatefulWidget {
-  const ColumnGrip({super.key, required this.characters, required this.onDrag});
+  const ColumnGrip({
+    super.key,
+    required this.characters,
+    required this.onDrag,
+    required this.onDone,
+  });
 
   final int characters;
 
   /// Where the edge should go, as a global position.
   final ValueChanged<Offset> onDrag;
+
+  /// The edge was let go of.
+  final VoidCallback onDone;
 
   @override
   State<ColumnGrip> createState() => _ColumnGripState();
@@ -90,6 +98,12 @@ class _ColumnGripState extends State<ColumnGrip> {
   double _grabbedAt = 0;
 
   void _drag(Offset pointer) => widget.onDrag(pointer - Offset(_grabbedAt, 0));
+
+  void _letGo() {
+    if (!_dragging) return;
+    setState(() => _dragging = false);
+    widget.onDone();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -106,8 +120,8 @@ class _ColumnGripState extends State<ColumnGrip> {
           setState(() => _dragging = true);
         },
         onHorizontalDragUpdate: (details) => _drag(details.globalPosition),
-        onHorizontalDragEnd: (_) => setState(() => _dragging = false),
-        onHorizontalDragCancel: () => setState(() => _dragging = false),
+        onHorizontalDragEnd: (_) => _letGo(),
+        onHorizontalDragCancel: _letGo,
         child: Stack(
           clipBehavior: Clip.none,
           children: [
@@ -161,6 +175,7 @@ Widget placedGrip(
         pointer,
         paneLeft: paneLeft,
       ),
+      onDone: () => journal.changeSettings(journal.settings),
     ),
   );
 }

@@ -1,5 +1,8 @@
-/// Numbers as the interface writes them.
+/// Numbers and dates as the interface writes them.
 library;
+
+import '../core/dates.dart';
+import '../core/entry.dart';
 
 /// 12,345
 String thousands(int n) {
@@ -17,3 +20,8 @@ String wordsLabel(int count) => '${thousands(count)} word${count == 1 ? '' : 's'
 
 /// "1 entry", "46 entries"
 String entriesLabel(int count) => '${thousands(count)} ${count == 1 ? 'entry' : 'entries'}';
+
+String entryDate(Entry entry) {
+  final wall = entry.created.wall;
+  return '${fullDate(wall)}, ${clockTime(wall)}';
+}

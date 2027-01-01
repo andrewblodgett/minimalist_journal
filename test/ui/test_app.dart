@@ -21,6 +21,7 @@ import 'package:journal/ui/journal.dart';
 import 'package:journal/ui/keys.dart';
 import 'package:journal/ui/meaning_search.dart';
 import 'package:journal/ui/shell.dart';
+import 'package:journal/ui/sync_controller.dart';
 import 'package:journal/ui/writing_aids.dart';
 
 /// Small Argon2id parameters keep tests quick; the format is the same.

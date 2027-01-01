@@ -6,6 +6,9 @@
 /// the open entry, the editor shows it when nothing typed here is unsaved;
 /// otherwise the next save keeps both versions (see Vault.saveEdit).
 ///
+/// When a save fails (a full disk, say), the text stays in the editor, which will
+/// not open anything else until it is saved, and keeps trying.
+///
 /// An entry opens read-only once it is more than a day old ([changeableFor]).
 /// The clock is asked each time, so an entry left open past its day locks
 /// at the next change, after what was typed is saved.
@@ -25,6 +28,9 @@ import 'journal.dart';
 import 'writing_aids.dart';
 
 const autosaveDelay = Duration(seconds: 2);
+
+/// How long after a failed save to try again.
+const retryDelay = Duration(seconds: 10);
 
 /// How long the page's surroundings take to fade out when typing starts, and
 /// back in when the mouse moves.
@@ -51,6 +57,11 @@ class EditorSession extends ChangeNotifier {
   final controller = EditorTextController();
   final focus = FocusNode(debugLabel: 'editor');
   late final WritingAids aids;
+
+  /// Which page is open, counting up with each one opened. The text field is made
+  /// anew for each, so that undo never reaches back into another page's text.
+  int get page => _page;
+  int _page = 0;
 
   /// Null for a new page that has not been saved yet.
   Entry? get entry => _entry;
@@ -104,9 +115,11 @@ class EditorSession extends ChangeNotifier {
 
   // --- opening ---
 
-  /// A blank page.
-  void newEntry() {
-    save();
+  /// A blank page. Like [open], answers false, and changes nothing, when the
+  /// page already open cannot be saved.
+  bool newEntry() {
+    if (!save()) return false;
+    _page++;
     _entry = null;
     _onDisk = null;
     _started = Moment.now();
@@ -117,16 +130,19 @@ class EditorSession extends ChangeNotifier {
     _status = '';
     notifyListeners();
     _stampLocation();
+    return true;
   }
 
-  void open(Entry entry) {
-    if (entry.id == _entry?.id) return;
-    save();
+  bool open(Entry entry) {
+    if (entry.id == _entry?.id) return true;
+    if (!save()) return false;
+    _page++;
     _entry = entry;
     _onDisk = journal.vault?.fileSha(entry.id);
     _setText(entry.body);
     _status = '';
     notifyListeners();
+    return true;
   }
 
   void _setText(String text) {
@@ -151,9 +167,7 @@ class EditorSession extends ChangeNotifier {
       _location = found;
     } else if (saved.location == null) {
       // Saved before the fix arrived: still the place it was started.
-      _entry = saved.copyWith(location: found);
-      _onDisk = journal.vault!.saveEdit(_entry!, _onDisk);
-      journal.entrySaved(_entry!);
+      _write(saved.copyWith(location: found));
     }
     notifyListeners();
   }
@@ -165,6 +179,10 @@ class EditorSession extends ChangeNotifier {
     final text = controller.text;
     // Only the selection moved, or the writing aids are drawn again.
     if (text == _lastText) return;
+    if (readOnly) {
+      _putBackText();
+      return;
+    }
     _lastText = text;
     _updateFind();
     _dirty = true;
@@ -176,19 +194,31 @@ class EditorSession extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Undoes a change made to a read-only entry by a way around the text field's
+  /// own read-only switch, such as Ctrl+Z.
+  void _putBackText() {
+    _settingText = true;
+    controller.value = TextEditingValue(
+      text: _lastText,
+      selection: TextSelection.collapsed(offset: _lastText.length),
+    );
+    _settingText = false;
+  }
+
   void stopTyping() {
     if (!_typing) return;
     _typing = false;
     notifyListeners();
   }
 
-  void save() {
+  /// Save what was typed. Answers false when it could not be, and then tries
+  /// again every [retryDelay]; [Journal.saveProblem] says why.
+  bool save() {
     _autosave?.cancel();
-    final vault = journal.vault;
-    if (!_dirty || vault == null) return;
+    if (!_dirty || journal.vault == null) return true;
     final body = controller.text;
     final current = _entry;
-    if (current == null && body.trim().isEmpty) return; // nothing written yet
+    if (current == null && body.trim().isEmpty) return true; // nothing written yet
     final saved = current == null
         ? Entry.create(
             body: body,
@@ -198,12 +228,29 @@ class EditorSession extends ChangeNotifier {
             trackers: _trackers,
           )
         : current.edited(body);
-    _onDisk = vault.saveEdit(saved, _onDisk);
-    _entry = saved;
+    if (!_write(saved)) return false;
     _dirty = false;
     _status = 'saved ${clockTime(saved.modified.wall)}';
-    journal.entrySaved(saved);
     notifyListeners();
+    return true;
+  }
+
+  /// Write the open entry as [changed] to its file.
+  bool _write(Entry changed) {
+    final sha = journal.writeEntry(changed, _onDisk);
+    if (sha == null) {
+      if (_entry != null) _entry = changed; // kept here, to be saved with the text
+      _dirty = true;
+      _status = '';
+      _autosave?.cancel();
+      _autosave = Timer(retryDelay, save);
+      notifyListeners();
+      return false;
+    }
+    _entry = changed;
+    _onDisk = sha;
+    journal.entrySaved(changed);
+    return true;
   }
 
   /// Fill in one field of the tracker form.
@@ -223,9 +270,7 @@ class EditorSession extends ChangeNotifier {
         save();
       }
     } else {
-      _entry = current.copyWith(trackers: values, modified: Moment.now());
-      _onDisk = journal.vault!.saveEdit(_entry!, _onDisk);
-      journal.entrySaved(_entry!);
+      _write(current.copyWith(trackers: values, modified: Moment.now()));
     }
     notifyListeners();
   }
@@ -239,18 +284,17 @@ class EditorSession extends ChangeNotifier {
       _location = spot;
       _locating++; // a fix still on its way must not replace this
     } else {
-      _entry = current.copyWith(location: spot, modified: Moment.now());
-      _onDisk = journal.vault!.saveEdit(_entry!, _onDisk);
-      journal.entrySaved(_entry!);
+      _write(current.copyWith(location: spot, modified: Moment.now()));
     }
     notifyListeners();
   }
 
-  /// Delete the open entry and start a blank page.
+  /// Move the open entry to the trash and start a blank page.
   void deleteEntry() {
+    save(); // so what comes back from the trash is what was on the page
     final current = _entry;
+    if (current != null && !journal.deleteEntry(current.id)) return;
     _dirty = false;
-    if (current != null) journal.entryDeleted(current.id);
     _entry = null;
     newEntry();
   }

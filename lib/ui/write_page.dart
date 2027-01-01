@@ -26,7 +26,6 @@ import '../core/dates.dart';
 import '../core/entry.dart';
 import '../core/geo.dart';
 import '../core/map_data.dart';
-import '../core/moment.dart';
 import '../core/words.dart';
 import 'app_state.dart';
 import 'content_column.dart';
@@ -239,7 +238,12 @@ class _EditorPane extends StatefulWidget {
 
 class _EditorPaneState extends State<_EditorPane> {
   final _scroll = ScrollController();
-  final _text = GlobalKey<EditableTextState>();
+
+  /// The text field's, and a new one for each page opened: a new field starts
+  /// with an empty undo history, where the old one's would undo back into the
+  /// text of the page before.
+  var _text = GlobalKey<EditableTextState>();
+
   final _stack = GlobalKey();
   bool _fixingLocation = false;
 
@@ -252,7 +256,7 @@ class _EditorPaneState extends State<_EditorPane> {
     _scroll.addListener(editor.aids.closeOffer); // it would be left behind
     editor.addListener(_onEditor);
     _seenText = editor.controller.text;
-    _seenEntry = editor.started;
+    _seenPage = editor.page;
   }
 
   @override
@@ -268,20 +272,31 @@ class _EditorPaneState extends State<_EditorPane> {
   /// stays, as a fraction of its height.
   static const _typewriterLine = 0.5;
 
-  /// The text, and the entry it belongs to (by when it was started), as last
-  /// seen: only typing moves the page, not opening another entry.
+  /// The text, and the page it is on, as last seen: only typing scrolls, not
+  /// opening another entry.
   String _seenText = '';
-  Moment? _seenEntry;
+  int _seenPage = 0;
 
   void _onEditor() {
-    final text = editor.controller.text, entry = editor.started;
-    final typed = editor.typing && text != _seenText && entry == _seenEntry;
+    final text = editor.controller.text;
+    final samePage = editor.page == _seenPage;
+    final typed = editor.typing && samePage && text != _seenText;
     _seenText = text;
-    _seenEntry = entry;
+    _seenPage = editor.page;
+    if (!samePage) _startNewField();
     if (typed && app.journal.settings.typewriter) {
       // After layout, when the caret is where the new text puts it.
       WidgetsBinding.instance.addPostFrameCallback((_) => _keepCaretAtLine());
     }
+  }
+
+  void _startNewField() {
+    _text = GlobalKey<EditableTextState>();
+    // The keyboard was the old field's. Where the editor still has the focus,
+    // the new one has to ask for it.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (editor.focus.hasFocus) _text.currentState?.requestKeyboard();
+    });
   }
 
   /// Scrolls so the caret's line is [_typewriterLine] of the way down the
@@ -472,6 +487,7 @@ class _EditorPaneState extends State<_EditorPane> {
         ],
         const SizedBox(height: 26),
         PlainField(
+          key: ValueKey(editor.page), // see _text
           editableKey: _text,
           controller: editor.controller,
           focusNode: editor.focus,

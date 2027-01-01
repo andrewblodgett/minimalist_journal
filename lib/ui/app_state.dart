@@ -26,6 +26,7 @@ class AppState {
   }) : desktop = desktop ?? DesktopThemeWatcher.fixed(DesktopTheme.unknown) {
     commands = buildCommands(this);
     window.onCloseRequested = quit;
+    shell.addListener(_endPreviewWithPicker);
   }
 
   final Journal journal;
@@ -55,7 +56,7 @@ class AppState {
   /// Unlock with a remembered key, and start syncing.
   Future<void> start() async {
     await journal.unlockWithRemembered();
-    journal.startSyncing();
+    journal.sync.start();
     focusEditor();
   }
 
@@ -71,6 +72,11 @@ class AppState {
     final pending = _router.pending;
     shell.pendingChord = pending?.label;
     return outcome == KeyOutcome.ignored ? KeyEventResult.ignored : KeyEventResult.handled;
+  }
+
+  /// A theme is only tried on while its picker is open.
+  void _endPreviewWithPicker() {
+    if (shell.sheet != Sheet.themes) journal.endPreview();
   }
 
   // --- entries ---
@@ -103,7 +109,10 @@ class AppState {
     focusEditor();
   }
 
+  /// Put the entries out of reach again. What could not be saved stays open, as
+  /// locking would lose it.
   void lock() {
+    if (!saveEverything()) return;
     editor.newEntry();
     shell.filterList(null);
     journal.lock();
@@ -112,6 +121,7 @@ class AppState {
   // --- moving around ---
 
   void showPage(JournalPage page) {
+    editor.stopTyping(); // or the top bar would still be faded on the new page
     if (shell.page == JournalPage.write && page != JournalPage.write) editor.save();
     shell.show(page);
     if (page == JournalPage.write) focusEditor();
@@ -187,12 +197,26 @@ class AppState {
 
   // --- leaving ---
 
-  /// Save, try one last sync, and close the window.
+  /// Answers whether nothing is left that only this window holds.
+  bool saveEverything() {
+    final form = journal.savePending();
+    final page = editor.save();
+    return form && page;
+  }
+
+  /// Save, try one last sync, and close the window. If the page cannot be saved,
+  /// the window stays open and asks what to do.
   Future<void> quit() async {
-    editor.save();
-    await journal.syncBeforeClosing();
+    if (!saveEverything()) {
+      await window.stayOpen();
+      shell.showSheet(Sheet.unsaved);
+      return;
+    }
+    await journal.sync.syncBeforeClosing();
     await window.close();
   }
+
+  Future<void> quitWithoutSaving() => window.close();
 
   void _afterFrame(VoidCallback action) {
     WidgetsBinding.instance.addPostFrameCallback((_) => action());
@@ -200,6 +224,7 @@ class AppState {
   }
 
   void dispose() {
+    shell.removeListener(_endPreviewWithPicker);
     reports.dispose();
     unlockFocus.dispose();
     findFocus.dispose();

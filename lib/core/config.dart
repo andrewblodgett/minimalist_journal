@@ -80,6 +80,8 @@ class Config {
 
   Config withoutSync() => Config(vaultPath: vaultPath, home: home);
 
+  Config withoutHome() => Config(vaultPath: vaultPath, syncRepo: syncRepo, syncBranch: syncBranch);
+
   Map<String, Object> toJson() => {
     'vault_path': vaultPath,
     'sync_repo': syncRepo,

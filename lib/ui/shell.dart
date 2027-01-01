@@ -15,6 +15,26 @@ enum JournalPage {
   final String title;
 }
 
+enum SettingsSection {
+  look('Look'),
+  text('Text'),
+  writing('Writing'),
+  search('Search'),
+  trackers('Trackers'),
+  home('Home'),
+  sync('Sync'),
+  phone('Phone'),
+  passphrase('Passphrase'),
+  reminder('Reminder'),
+  deleted('Recently deleted'),
+  oldEntries('Old entries'),
+  export('Export'),
+  about('About');
+
+  const SettingsSection(this.title);
+  final String title;
+}
+
 /// Which entries the sidebar lists alone, in place of every entry, until
 /// cleared.
 sealed class ListFilter {
@@ -40,7 +60,7 @@ class RelatedFilter extends ListFilter {
 }
 
 /// The overlays that float under the top bar, one at a time.
-enum Sheet { commands, quickOpen, themes, goToDate, cheatSheet, confirmDelete }
+enum Sheet { commands, quickOpen, themes, goToDate, cheatSheet, confirmDelete, unsaved }
 
 class Shell extends ChangeNotifier {
   JournalPage get page => _page;
@@ -88,8 +108,27 @@ class Shell extends ChangeNotifier {
     notifyListeners();
   }
 
-  void openSheet(Sheet sheet) {
-    _sheet = _sheet == sheet ? null : sheet;
+  /// Show Settings, scrolled to [section].
+  void showSettings(SettingsSection section) {
+    _settingsSection = section;
+    show(JournalPage.settings);
+    notifyListeners();
+  }
+
+  SettingsSection? _settingsSection;
+
+  /// The section to scroll to, given once.
+  SettingsSection? takeSettingsSection() {
+    final section = _settingsSection;
+    _settingsSection = null;
+    return section;
+  }
+
+  /// Open [sheet], or close it if it is open already.
+  void openSheet(Sheet sheet) => _sheet == sheet ? closeSheet() : showSheet(sheet);
+
+  void showSheet(Sheet sheet) {
+    _sheet = sheet;
     notifyListeners();
   }
 

@@ -1,5 +1,6 @@
 /// Everything the desktop app knows about the journal: where it is, whether it
-/// is unlocked, its entries, settings and tracker form, where you are, and sync.
+/// is unlocked, its entries, settings and tracker form, and where you are. Keeping
+/// it in step with GitHub is [Journal.sync]'s.
 ///
 /// Writing never needs the passphrase: saving seals an entry to the journal's
 /// public key. Unlocking is needed to read entries (the sidebar, the Numbers
@@ -13,26 +14,23 @@ import 'package:flutter/foundation.dart';
 
 import '../core/config.dart';
 import '../core/crypto.dart' as crypto;
-import '../core/dates.dart';
 import '../core/entry.dart';
+import '../core/files.dart';
 import '../core/forms.dart';
 import '../core/geo.dart';
-import '../core/github.dart';
-import '../core/moment.dart';
+import '../core/legacy.dart';
 import '../core/prompts.dart';
 import '../core/settings.dart';
 import '../core/sync.dart';
+import '../core/trash.dart';
 import '../core/vault.dart';
 import '../platform/keychain.dart' as keychain;
 import '../platform/location.dart';
+import 'sync_controller.dart';
 
-const syncEvery = Duration(minutes: 15);
-
-/// How long after the last save sync waits, so a burst of autosaves is one sync.
-const syncAfterSaving = Duration(minutes: 1);
-
-/// How long closing the window waits for a last sync.
-const syncOnCloseLimit = Duration(seconds: 6);
+/// How long after the last change to the tracker form it is saved, so typing a
+/// question is not a save for every letter.
+const formSaveDelay = Duration(seconds: 1);
 
 /// How far from home a fix must be before the app asks whether you moved.
 const movedAwayKm = 25.0;
@@ -40,21 +38,25 @@ const movedAwayKm = 25.0;
 /// How recent a phone's GPS fix must be to count as where you are now.
 const recentPhoneFix = Duration(days: 3);
 
-/// An environment variable that supplies the sync token on a computer without a
-/// keychain.
-const tokenVariable = 'JOURNAL_GITHUB_TOKEN';
-
 class Journal extends ChangeNotifier {
   Journal({
     required this.places,
     required this.bundledPrompts,
     Map<String, String>? environment,
     this.whereAmI = geoclueLocation,
-  }) : _environment = environment ?? Platform.environment,
-       config = loadConfig(places) {
+  }) : config = loadConfig(places) {
+    sync = SyncController(
+      root: () => this.root,
+      config: () => config,
+      changeConfig: changeConfig,
+      environment: environment ?? Platform.environment,
+      beforeSync: savePending,
+      afterSync: _takeIn,
+    );
     final root = this.root;
+    _tryToSave(() => emptyOldTrash(root));
     vault = Vault.exists(root) ? Vault.open(root) : null;
-    settings = loadSettings(root);
+    _settings = loadSettings(root);
     prompts = loadPrompts(root, bundledPrompts);
   }
 
@@ -64,7 +66,8 @@ class Journal extends ChangeNotifier {
   /// Asks the location service where this computer is (GeoClue, unless a test
   /// says otherwise).
   final Future<Location?> Function() whereAmI;
-  final Map<String, String> _environment;
+
+  late final SyncController sync;
 
   Config config;
   String get root => config.vaultRoot(places);
@@ -83,11 +86,44 @@ class Journal extends ChangeNotifier {
   /// Entry files that could not be decrypted.
   List<String> unreadable = const [];
 
-  late Settings settings;
+  /// The settings in use: the saved ones, or a preview of others.
+  Settings get settings => _previewed ?? _settings;
+  late Settings _settings;
+  Settings? _previewed;
   late List<String> prompts;
 
   /// The tracker form; empty while locked, since it is encrypted.
   TrackerForm form = const TrackerForm();
+
+  /// True when the form's file cannot be read. [form] is empty then, and saving
+  /// one keeps the damaged file beside the new one.
+  bool get formDamaged => _formDamaged;
+  bool _formDamaged = false;
+  Timer? _formSave;
+
+  /// Why the last thing written here could not be saved, or null when it was.
+  String? get saveProblem => _saveProblem;
+  String? _saveProblem;
+
+  /// Run [write], which writes to this device's disk. Answers whether it worked;
+  /// [saveProblem] says why not.
+  bool _tryToSave(void Function() write) {
+    try {
+      write();
+      _saveProblem = null;
+      return true;
+    } on FileSystemException catch (error) {
+      _saveProblem = error.osError?.message ?? error.message;
+      notifyListeners();
+      return false;
+    }
+  }
+
+  /// Something in the journal folder changed here: tell sync, and the app.
+  void _changed({bool urgent = false}) {
+    sync.changed(urgent: urgent);
+    notifyListeners();
+  }
 
   // --- creating and unlocking ---
 
@@ -124,10 +160,13 @@ class Journal extends ChangeNotifier {
 
   /// Forget the key until the next unlock. Writing still works.
   void lock() {
+    savePending();
+    _formSave = null;
     unlocked = null;
     entries = const [];
     unreadable = const [];
     form = const TrackerForm();
+    _formDamaged = false;
     notifyListeners();
   }
 
@@ -143,12 +182,22 @@ class Journal extends ChangeNotifier {
     return true;
   }
 
-  Future<void> changePassphrase(String passphrase) async {
-    await unlocked!.changePassphrase(passphrase);
-    vault = Vault.open(root);
-    _savesMade++;
-    _scheduleSync(soon: true);
-    notifyListeners();
+  /// Throws [crypto.WrongPassphrase] unless [current] is the passphrase now.
+  Future<void> changePassphrase({required String current, required String changed}) async {
+    final opened = await vault!.unlock(current);
+    await opened.changePassphrase(changed);
+    _useHeaderOnDisk();
+    _changed(urgent: true);
+  }
+
+  /// After the key was wrapped anew: the same key, so the journal stays unlocked.
+  void _useHeaderOnDisk() {
+    final fresh = Vault.open(root);
+    vault = fresh;
+    final opened = unlocked;
+    if (opened != null) {
+      unlocked = fresh.unlockWithSeed(opened.seed)..cachePath = opened.cachePath;
+    }
   }
 
   Future<void> _finishUnlock(UnlockedVault opened) async {
@@ -163,9 +212,33 @@ class Journal extends ChangeNotifier {
     final opened = unlocked;
     if (opened == null) return;
     final result = await opened.loadAll();
+    if (isLocked) return; // locked in the meantime: what was read must not stay
     entries = result.entries;
     unreadable = result.unreadable;
     notifyListeners();
+  }
+
+  /// Read the entries in the trash, latest deleted first.
+  Future<List<TrashedEntry>> loadTrash() async => await unlocked?.loadTrash() ?? const [];
+
+  Future<void> restore(List<TrashedEntry> trashed) async {
+    for (final entry in trashed) {
+      vault!.restore(entry.file);
+    }
+    _changed();
+    await reload();
+  }
+
+  /// Save what was read from the first version's files, and answer how it went.
+  Future<ImportResult> bringIn(LegacyScan scan) async {
+    final result = importLegacy(unlocked!, entries, scan);
+    _changed();
+    await reload();
+    return result;
+  }
+
+  void deleteForever(TrashedEntry trashed) {
+    if (trashed.file.existsSync()) _tryToSave(trashed.file.deleteSync);
   }
 
   void _loadForm() {
@@ -173,16 +246,26 @@ class Journal extends ChangeNotifier {
     if (opened == null) return;
     try {
       form = loadForm(root, formsKeyFromSeed(opened.seed));
+      _formDamaged = false;
     } on crypto.DecryptionError {
       form = const TrackerForm();
+      _formDamaged = true;
     }
   }
 
   // --- changes made here ---
 
+  /// Save an entry the editor has open (see [Vault.saveEdit]). Answers the new
+  /// file's blob SHA, or null when it could not be saved ([saveProblem]). The
+  /// editor then takes note of it, and calls [entrySaved].
+  String? writeEntry(Entry entry, String? onDisk) {
+    String? sha;
+    _tryToSave(() => sha = vault!.saveEdit(entry, onDisk));
+    return sha;
+  }
+
   /// Keep the list in step with what the editor wrote.
   void entrySaved(Entry entry) {
-    _savesMade++;
     if (!isLocked) {
       entries = [
         for (final e in entries)
@@ -190,44 +273,75 @@ class Journal extends ChangeNotifier {
         entry,
       ]..sort((a, b) => b.created.compareTo(a.created));
     }
-    _scheduleSync();
-    notifyListeners();
+    _changed();
   }
 
-  void entryDeleted(String id) {
-    vault?.delete(id);
+  /// Move an entry to the trash. Answers whether it worked.
+  bool deleteEntry(String id) {
+    if (!_tryToSave(() => vault?.delete(id))) return false;
     entries = [
       for (final e in entries)
         if (e.id != id) e,
     ];
-    _savesMade++;
-    _scheduleSync();
-    notifyListeners();
+    _changed();
+    return true;
   }
 
   void changeSettings(Settings changed) {
-    settings = changed.clamped();
-    if (Directory(root).existsSync()) {
-      saveSettings(root, settings);
-      _savesMade++;
-      _scheduleSync();
+    _previewed = null;
+    _settings = changed.clamped();
+    if (Directory(root).existsSync() && _tryToSave(() => saveSettings(root, _settings))) {
+      sync.changed();
     }
     notifyListeners();
   }
 
-  void changeForm(TrackerForm changed) {
-    final opened = unlocked;
-    if (opened == null) return;
-    form = changed;
-    saveForm(root, formsKeyFromSeed(opened.seed), changed);
-    _savesMade++;
-    _scheduleSync();
+  /// Show other settings without saving them, until [endPreview] or the next
+  /// [changeSettings].
+  void previewSettings(Settings settings) {
+    _previewed = settings.clamped();
     notifyListeners();
+  }
+
+  void endPreview() {
+    if (_previewed == null) return;
+    _previewed = null;
+    notifyListeners();
+  }
+
+  void changeForm(TrackerForm changed) {
+    if (isLocked) return;
+    form = changed;
+    _formSave?.cancel();
+    _formSave = Timer(formSaveDelay, savePending);
+    notifyListeners();
+  }
+
+  /// Write out changes still waiting to be saved: the tracker form's. Answers
+  /// whether nothing is waiting any more.
+  bool savePending() {
+    final opened = unlocked;
+    if (_formSave == null || opened == null) return true;
+    _formSave!.cancel();
+    final saved = _tryToSave(() {
+      if (_formDamaged) _setFormAside('.damaged');
+      saveForm(root, formsKeyFromSeed(opened.seed), form);
+    });
+    if (!saved) return false; // still waiting: the next change, or a sync, tries again
+    _formSave = null;
+    _formDamaged = false;
+    _changed();
+    return true;
+  }
+
+  void _setFormAside(String suffix) {
+    final file = File('$root/$formsFile');
+    if (file.existsSync()) file.renameSync('${file.path}$suffix');
   }
 
   void changeConfig(Config changed) {
     config = changed;
-    saveConfig(places, changed);
+    _tryToSave(() => saveConfig(places, changed));
     notifyListeners();
   }
 
@@ -288,17 +402,8 @@ class Journal extends ChangeNotifier {
     notifyListeners();
   }
 
-  void setHome(Location? home) {
-    changeConfig(
-      home == null
-          ? Config(
-              vaultPath: config.vaultPath,
-              syncRepo: config.syncRepo,
-              syncBranch: config.syncBranch,
-            )
-          : config.copyWith(home: home),
-    );
-  }
+  void setHome(Location? home) =>
+      changeConfig(home == null ? config.withoutHome() : config.copyWith(home: home));
 
   /// Give every entry stamped "home" between the days [from] and [to]
   /// (inclusive) the spot [spot]. Answers how many changed.
@@ -311,12 +416,12 @@ class Journal extends ChangeNotifier {
       final day = DateTime.utc(wall.year, wall.month, wall.day);
       final stampedHome = entry.location?.source == Location.home;
       if (!stampedHome || day.isBefore(from) || day.isAfter(to)) continue;
-      opened.save(entry.copyWith(location: spot.withSource(Location.home)));
+      final right = entry.copyWith(location: spot.withSource(Location.home));
+      if (!_tryToSave(() => opened.save(right))) break;
       moved++;
     }
     if (moved > 0) {
-      _savesMade++;
-      _scheduleSync();
+      _changed();
       unawaited(reload());
     }
     return moved;
@@ -324,98 +429,14 @@ class Journal extends ChangeNotifier {
 
   // --- sync ---
 
-  bool get syncConfigured => config.syncing;
-
-  /// "synced 9:14", "syncing", "offline", or why it failed; empty when sync is
-  /// not set up.
-  String get syncStatus => _syncStatus;
-  String _syncStatus = '';
-  bool get syncFailed => _syncFailed;
-  bool _syncFailed = false;
-
-  bool _syncing = false;
-  int _savesMade = 0;
-  int _savesSynced = 0;
-  bool get unsyncedChanges => _savesMade != _savesSynced;
-  Timer? _syncSoon;
-  Timer? _syncTimer;
-
-  /// Start syncing in the background: now, every [syncEvery], and shortly
-  /// after each save.
-  void startSyncing() {
-    _syncTimer?.cancel();
-    if (!syncConfigured) return;
-    _syncTimer = Timer.periodic(syncEvery, (_) => syncNow());
-    unawaited(syncNow());
-  }
-
-  void _scheduleSync({bool soon = false}) {
-    if (!syncConfigured) return;
-    _syncSoon?.cancel();
-    _syncSoon = Timer(soon ? Duration.zero : syncAfterSaving, syncNow);
-  }
-
-  Future<String?> _token() async =>
-      _environment[tokenVariable] ?? await keychain.loadToken(config.syncRepo);
-
-  Future<void> syncNow() async {
-    if (!syncConfigured || _syncing) return;
-    _syncing = true;
-    final savesIncluded = _savesMade;
-    _setSyncStatus('syncing', failed: false);
-    SyncReport? report;
-    GitHubRemote? remote;
-    try {
-      final token = await _token();
-      if (token == null) {
-        throw const SyncError('No GitHub token is stored for sync. Set one in Settings.');
-      }
-      remote = GitHubRemote(config.syncRepo, token, branch: config.syncBranch);
-      report = await syncVault(root, remote);
-      _savesSynced = savesIncluded;
-      _setSyncStatus('synced ${clockTime(Moment.now().wall)}', failed: false);
-    } on Offline {
-      _setSyncStatus('offline', failed: false);
-    } on SyncError catch (error) {
-      _setSyncStatus(error.message, failed: true);
-    } on FileSystemException catch (error) {
-      _setSyncStatus('Sync could not write ${error.path}.', failed: true);
-    } finally {
-      remote?.close();
-      _syncing = false;
-    }
-    if (report != null) await _takeIn(report);
-  }
-
-  /// Let a running sync finish, then send what it did not include, within
-  /// [syncOnCloseLimit].
-  Future<void> syncBeforeClosing() async {
-    if (!syncConfigured) return;
-    Future<void> finish() async {
-      while (_syncing) {
-        await Future<void>.delayed(const Duration(milliseconds: 100));
-      }
-      if (unsyncedChanges) await syncNow();
-    }
-
-    await finish().timeout(syncOnCloseLimit, onTimeout: () {});
-  }
-
   /// Refresh whatever a sync changed underneath the app.
   Future<void> _takeIn(SyncReport report) async {
     if ((report.downloaded.contains(headerFile) || vault == null) && Vault.exists(root)) {
-      final fresh = Vault.open(root);
-      vault = fresh;
-      final opened = unlocked;
-      if (opened != null) {
-        // A passphrase changed elsewhere: same key, newly wrapped.
-        final cache = opened.cachePath;
-        unlocked = fresh.unlockWithSeed(opened.seed)..cachePath = cache;
-      }
+      _useHeaderOnDisk();
     }
-    if (report.downloaded.contains(settingsFile)) settings = loadSettings(root);
+    if (report.downloaded.contains(settingsFile)) _settings = loadSettings(root);
     if (report.downloaded.contains(promptsFile)) prompts = loadPrompts(root, bundledPrompts);
-    if (report.downloaded.contains(formsFile)) _loadForm();
+    if (report.downloaded.contains(formsFile)) _takeInForm();
     if (report.changedEntriesHere) {
       await reload();
       _checkPhoneFixes();
@@ -423,45 +444,24 @@ class Journal extends ChangeNotifier {
     notifyListeners();
   }
 
-  void _setSyncStatus(String status, {required bool failed}) {
-    _syncStatus = status;
-    _syncFailed = failed;
-    notifyListeners();
-  }
-
-  /// Set up sync with a repository and token: checks access first, and
-  /// throws [SyncError] if the repository will not do.
-  Future<void> connectSync(String repo, String token, {String branch = 'main'}) async {
-    final remote = GitHubRemote(repo, token, branch: branch);
-    try {
-      await remote.checkAccess();
-    } finally {
-      remote.close();
+  /// Another computer's form came in. If this one's was being changed too, sync's
+  /// rule for two changed files holds: theirs wins, and ours is set aside.
+  void _takeInForm() {
+    final opened = unlocked;
+    if (_formSave != null && opened != null) {
+      _formSave!.cancel();
+      _formSave = null;
+      final ours = sealForm(formsKeyFromSeed(opened.seed), form);
+      _tryToSave(() => writeAtomic('$root/$formsFile$localConflictSuffix', ours));
     }
-    if (!await keychain.storeToken(repo, token)) {
-      throw const SyncError(
-        'The token could not be kept in the keychain. Is a keyring (GNOME Keyring, KWallet) running?',
-      );
-    }
-    changeConfig(config.copyWith(syncRepo: repo, syncBranch: branch));
-    startSyncing();
+    _loadForm();
   }
-
-  Future<void> disconnectSync() async {
-    await keychain.forgetToken(config.syncRepo);
-    _syncTimer?.cancel();
-    _syncSoon?.cancel();
-    changeConfig(config.withoutSync());
-    _setSyncStatus('', failed: false);
-  }
-
-  /// The token sync uses, for writing a pairing file.
-  Future<String?> syncToken() => _token();
 
   @override
   void dispose() {
-    _syncTimer?.cancel();
-    _syncSoon?.cancel();
+    savePending();
+    _formSave?.cancel();
+    sync.dispose();
     super.dispose();
   }
 }

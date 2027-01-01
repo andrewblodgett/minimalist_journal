@@ -9,7 +9,7 @@ import '../core/fonts.dart';
 import 'app_state.dart';
 import 'numbers_page.dart';
 import 'palette.dart';
-import 'settings_page.dart';
+import 'settings/settings_page.dart';
 import 'shell.dart';
 import 'top_bar.dart';
 import 'typography.dart';

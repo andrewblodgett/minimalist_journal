@@ -8,10 +8,10 @@ import 'dart:io';
 import 'package:cosmic_kit/cosmic_kit.dart';
 import 'package:flutter/widgets.dart';
 
-import '../core/github.dart';
 import '../core/legacy.dart';
 import 'app_state.dart';
 import 'typography.dart';
+import 'working.dart';
 
 const minPassphraseLength = 8;
 
@@ -33,7 +33,7 @@ class WelcomePage extends StatefulWidget {
   State<WelcomePage> createState() => _WelcomePageState();
 }
 
-class _WelcomePageState extends State<WelcomePage> {
+class _WelcomePageState extends State<WelcomePage> with Working {
   final _passphrase = TextEditingController();
   final _again = TextEditingController();
   final _oldPassword = TextEditingController();
@@ -46,8 +46,6 @@ class _WelcomePageState extends State<WelcomePage> {
   bool _remember = true;
   bool _importOld = true;
   bool _connecting = false;
-  bool _busy = false;
-  String? _problem;
 
   @override
   void dispose() {
@@ -57,18 +55,14 @@ class _WelcomePageState extends State<WelcomePage> {
     super.dispose();
   }
 
-  Future<void> _start() async {
+  void _start() {
     final problem = passphraseProblem(_passphrase.text, _again.text);
     if (problem != null) {
-      setState(() => _problem = problem);
+      say(problem);
       return;
     }
     final journal = widget.app.journal;
-    setState(() {
-      _busy = true;
-      _problem = null;
-    });
-    try {
+    work(() async {
       // Read the old entries first, so a wrong old password creates nothing.
       final importing = _importOld && _oldFolders.isNotEmpty;
       final scan = importing
@@ -76,42 +70,22 @@ class _WelcomePageState extends State<WelcomePage> {
           : null;
       await journal.create(_passphrase.text);
       if (_remember) await journal.setRemembered(true);
-      if (scan != null) {
-        importLegacy(journal.unlocked!, journal.entries, scan);
-        await journal.reload();
-      }
+      if (scan != null) await journal.bringIn(scan);
       widget.app.focusEditor();
-    } on WrongOldPassword {
-      _fail('That old password opens none of the encrypted entries.');
-    }
+      return null;
+    });
   }
 
-  Future<void> _connect() async {
+  void _connect() {
     final repo = _repo.text.trim(), token = _token.text.trim();
     if (repo.isEmpty || token.isEmpty) {
-      setState(() => _problem = 'Both the repository and the token are needed.');
+      say('Both the repository and the token are needed.');
       return;
     }
-    setState(() {
-      _busy = true;
-      _problem = null;
-    });
-    try {
-      await widget.app.journal.connectSync(repo, token);
+    work(() async {
       // The first sync downloads the journal; the page changes when it lands.
-      if (mounted) setState(() => _busy = false);
-    } on Offline {
-      _fail('GitHub cannot be reached. Check the connection and try again.');
-    } on SyncError catch (error) {
-      _fail(error.message);
-    }
-  }
-
-  void _fail(String problem) {
-    if (!mounted) return;
-    setState(() {
-      _busy = false;
-      _problem = problem;
+      await widget.app.journal.sync.connect(repo, token);
+      return null;
     });
   }
 
@@ -140,9 +114,9 @@ class _WelcomePageState extends State<WelcomePage> {
               ),
               const SizedBox(height: 28),
               ...(_connecting ? _connectFields(look) : _createFields(look)),
-              if (_problem != null) ...[
+              if (outcome case final problem?) ...[
                 const SizedBox(height: 14),
-                Text(_problem!, style: look.type.small.copyWith(color: look.colors.ink)),
+                Text(problem, style: look.type.small.copyWith(color: look.colors.ink)),
               ],
               const SizedBox(height: 36),
               const Hairline(),
@@ -151,11 +125,11 @@ class _WelcomePageState extends State<WelcomePage> {
                 _connecting
                     ? 'Start a new journal instead'
                     : 'Already keeping this journal on another computer?',
-                onTap: _busy
+                onTap: working
                     ? null
                     : () => setState(() {
                         _connecting = !_connecting;
-                        _problem = null;
+                        outcome = null;
                       }),
                 style: look.type.small,
               ),
@@ -203,9 +177,9 @@ class _WelcomePageState extends State<WelcomePage> {
     ],
     const SizedBox(height: 24),
     Button(
-      _busy ? 'Setting up…' : 'Start writing',
+      working ? 'Setting up…' : 'Start writing',
       kind: ButtonKind.primary,
-      onTap: _busy ? null : _start,
+      onTap: working ? null : _start,
     ),
   ];
 
@@ -226,13 +200,16 @@ class _WelcomePageState extends State<WelcomePage> {
     ),
     const SizedBox(height: 20),
     Button(
-      _busy ? 'Connecting…' : 'Connect',
+      working ? 'Connecting…' : 'Connect',
       kind: ButtonKind.primary,
-      onTap: _busy ? null : _connect,
+      onTap: working ? null : _connect,
     ),
-    if (widget.app.journal.syncStatus.isNotEmpty) ...[
-      const SizedBox(height: 10),
-      Text(widget.app.journal.syncStatus, style: look.type.small),
-    ],
+    ListenableBuilder(
+      listenable: widget.app.journal.sync,
+      builder: (context, _) => Padding(
+        padding: const EdgeInsets.only(top: 10),
+        child: Text(widget.app.journal.sync.status.detail, style: look.type.small),
+      ),
+    ),
   ];
 }

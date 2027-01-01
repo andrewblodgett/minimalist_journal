@@ -1,7 +1,7 @@
 /// The overlays that float under the top bar, as in VS Code: the command
 /// palette (Ctrl+Shift+P), quick open (Ctrl+P), go to a date (Ctrl+G), the
 /// theme picker (Ctrl+K Ctrl+T), the keyboard cheat sheet (Ctrl+K Ctrl+S), and
-/// the question before deleting an entry.
+/// the questions before deleting an entry and before closing without saving.
 library;
 
 import 'dart:math' as math;
@@ -13,6 +13,8 @@ import 'package:flutter/widgets.dart';
 import '../core/dates.dart';
 import '../core/entry.dart';
 import '../core/search.dart';
+import '../core/settings.dart';
+import '../core/trash.dart';
 import 'app_state.dart';
 import 'commands.dart';
 import 'format.dart';
@@ -71,6 +73,7 @@ class SheetLayer extends StatelessWidget {
     Sheet.themes => ThemePicker(app: app),
     Sheet.cheatSheet => CheatSheet(app: app),
     Sheet.confirmDelete => ConfirmDelete(app: app),
+    Sheet.unsaved => UnsavedWarning(app: app),
   };
 }
 
@@ -368,11 +371,6 @@ void _close(AppState app) {
   if (app.shell.page == JournalPage.write) app.focusEditor();
 }
 
-String entryDate(Entry entry) {
-  final wall = entry.created.wall;
-  return '${fullDate(wall)}, ${clockTime(wall)}';
-}
-
 class EntryPicker extends StatelessWidget {
   const EntryPicker({super.key, required this.app});
 
@@ -468,6 +466,8 @@ List<Entry> nearestDay(List<Entry> entries, DateTime day) {
   ];
 }
 
+/// Tries each theme on as it is highlighted. Closing it any other way than by picking
+/// one puts the look back (see [AppState]).
 class ThemePicker extends StatefulWidget {
   const ThemePicker({super.key, required this.app});
 
@@ -486,10 +486,7 @@ class _ThemePickerState extends State<ThemePicker> {
       (theme.label, _original.copyWith(source: LookSource.oneTheme, theme: theme.name)),
   ];
 
-  void _preview(LookSettings look) {
-    final journal = widget.app.journal;
-    journal.changeSettings(journal.settings.copyWith(look: look));
-  }
+  Settings _with(LookSettings look) => widget.app.journal.settings.copyWith(look: look);
 
   @override
   Widget build(BuildContext context) => Picker<LookSettings>(
@@ -500,15 +497,12 @@ class _ThemePickerState extends State<ThemePicker> {
         if (_matchesWords(label, query))
           PickerItem(look, label, detail: look == _original ? 'current' : null),
     ],
-    onHighlight: _preview,
+    onHighlight: (look) => widget.app.journal.previewSettings(_with(look)),
     onPick: (look) {
-      _preview(look);
+      widget.app.journal.changeSettings(_with(look));
       _close(widget.app);
     },
-    onDismiss: () {
-      _preview(_original);
-      _close(widget.app);
-    },
+    onDismiss: () => _close(widget.app),
   );
 }
 
@@ -582,15 +576,30 @@ class CheatSheet extends StatelessWidget {
   }
 }
 
-class ConfirmDelete extends StatelessWidget {
-  const ConfirmDelete({super.key, required this.app});
+/// A question with two answers, the second the one that loses something. Esc is
+/// the first.
+class _Question extends StatelessWidget {
+  const _Question({
+    required this.app,
+    required this.title,
+    required this.detail,
+    required this.keep,
+    required this.lose,
+    required this.onKeep,
+    required this.onLose,
+  });
 
   final AppState app;
+  final String title;
+  final String detail;
+  final String keep;
+  final String lose;
+  final VoidCallback onKeep;
+  final VoidCallback onLose;
 
   @override
   Widget build(BuildContext context) {
     final look = Look.of(context);
-    final entry = app.editor.entry;
     return Focus(
       autofocus: true,
       onKeyEvent: (node, event) {
@@ -608,23 +617,17 @@ class ConfirmDelete extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                'Delete this entry?',
-                style: JournalType.of(context).lead.copyWith(color: look.colors.ink),
-              ),
+              Text(title, style: JournalType.of(context).lead.copyWith(color: look.colors.ink)),
               const SizedBox(height: 6),
-              Text(
-                '${entry == null ? 'It' : entryDate(entry)}, ${entry?.words ?? 0} words. '
-                'It is removed from every device at the next sync, and cannot be brought back.',
-                style: look.type.small,
-              ),
-              const SizedBox(height: 16),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.end,
+              Text(detail, style: look.type.small),
+              const SizedBox(height: 16, width: double.infinity),
+              Wrap(
+                alignment: WrapAlignment.end,
+                spacing: 8,
+                runSpacing: 8,
                 children: [
-                  Button('Keep it', onTap: () => _close(app)),
-                  const SizedBox(width: 8),
-                  Button('Delete', kind: ButtonKind.primary, onTap: app.deleteEntry),
+                  Button(keep, onTap: onKeep),
+                  Button(lose, kind: ButtonKind.primary, onTap: onLose),
                 ],
               ),
             ],
@@ -633,4 +636,53 @@ class ConfirmDelete extends StatelessWidget {
       ),
     );
   }
+}
+
+class ConfirmDelete extends StatelessWidget {
+  const ConfirmDelete({super.key, required this.app});
+
+  final AppState app;
+
+  @override
+  Widget build(BuildContext context) {
+    final entry = app.editor.entry;
+    return _Question(
+      app: app,
+      title: 'Delete this entry?',
+      detail:
+          '${entry == null ? 'It' : entryDate(entry)}, ${entry?.words ?? 0} words. '
+          'It is removed from every device at the next sync. For ${keptInTrash.inDays} days '
+          'you can put it back from Settings, ${SettingsSection.deleted.title}.',
+      keep: 'Keep it',
+      lose: 'Delete',
+      onKeep: () => _close(app),
+      onLose: app.deleteEntry,
+    );
+  }
+}
+
+/// Shown in place of closing when the open page cannot be saved.
+class UnsavedWarning extends StatelessWidget {
+  const UnsavedWarning({super.key, required this.app});
+
+  final AppState app;
+
+  @override
+  Widget build(BuildContext context) => _Question(
+    app: app,
+    title: 'Your writing is not saved',
+    detail:
+        'It could not be written to the disk${switch (app.journal.saveProblem) {
+          final problem? => ': $problem',
+          null => '',
+        }}. The window stays open so that nothing is lost. Put it right and try again, '
+        'or copy the text somewhere else first.',
+    keep: 'Try again',
+    lose: 'Close and lose it',
+    onKeep: () {
+      _close(app);
+      app.quit();
+    },
+    onLose: app.quitWithoutSaving,
+  );
 }
