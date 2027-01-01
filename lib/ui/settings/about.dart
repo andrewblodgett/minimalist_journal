@@ -1,4 +1,4 @@
-/// Where things are kept, and what could not be read.
+/// Where things are kept, what could not be read, and whom the town names are from.
 library;
 
 import 'package:cosmic_kit/cosmic_kit.dart';
@@ -26,6 +26,7 @@ class AboutSection extends StatelessWidget {
         if (journal.vault != null) line('Fingerprint', journal.vault!.fingerprint),
         line('Your fonts', journal.places.userFonts),
         if (journal.unreadable.isNotEmpty) line('Could not be read', journal.unreadable.join('\n')),
+        const SettingNote('Town names are from GeoNames (geonames.org), under CC BY 4.0.'),
       ],
     );
   }

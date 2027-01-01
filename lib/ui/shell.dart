@@ -45,7 +45,7 @@ sealed class ListFilter {
 class PlaceFilter extends ListFilter {
   const PlaceFilter(this.label, this.ids);
 
-  /// "12 entries near 40.0150, −105.2705"
+  /// "12 entries near Boulder, CO"
   final String label;
   final Set<String> ids;
 }
@@ -57,6 +57,14 @@ class RelatedFilter extends ListFilter {
   const RelatedFilter(this.entry);
 
   final Entry entry;
+}
+
+/// The entries from the same day of earlier years as [day]. Like [RelatedFilter], a
+/// passing look.
+class OnThisDayFilter extends ListFilter {
+  const OnThisDayFilter(this.day);
+
+  final DateTime day;
 }
 
 /// The overlays that float under the top bar, one at a time.
@@ -163,7 +171,7 @@ class Shell extends ChangeNotifier {
 
   @override
   void notifyListeners() {
-    if (!sidebarShown && _listFilter is RelatedFilter) _listFilter = null;
+    if (!sidebarShown && _listFilter is! PlaceFilter) _listFilter = null;
     super.notifyListeners();
   }
 

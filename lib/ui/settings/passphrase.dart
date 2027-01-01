@@ -116,6 +116,31 @@ class _PassphraseState extends State<PassphraseSection> with Working {
             ],
           ),
         ),
+        DropdownRow<Duration?>(
+          label: 'Lock when unused',
+          note:
+              'After nothing has been typed or clicked in the journal for this long. Set for this '
+              'computer only.',
+          options: const [
+            (null, 'Never'),
+            (Duration(minutes: 5), 'After 5 minutes'),
+            (Duration(minutes: 15), 'After 15 minutes'),
+            (Duration(hours: 1), 'After an hour'),
+          ],
+          chosen: journal.config.lockWhenIdle,
+          onChoose: (idle) => journal.changeConfig(journal.config.lockingWhenIdle(idle)),
+        ),
+        ToggleRow(
+          label: 'Lock when the computer sleeps',
+          note: 'Set for this computer only.',
+          value: journal.config.lockOnSleep,
+          onChanged: (on) => journal.changeConfig(journal.config.copyWith(lockOnSleep: on)),
+        ),
+        if (_remembered ?? false)
+          const SettingNote(
+            'Locking asks for the passphrase again, but this computer remembers it: closing the '
+            'journal and opening it unlocks it.',
+          ),
         SettingRow(
           label: 'Lock now',
           note: 'Hides your entries until the passphrase is entered again. Writing still works.',

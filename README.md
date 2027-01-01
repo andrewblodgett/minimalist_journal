@@ -40,12 +40,17 @@ button in the page's corner, pins it beside the text instead. While the journal 
 hidden the same way, and the bar says "locked": click that to bring out the field
 with the cursor in it. Text saves itself two seconds after you stop typing.
 An entry can be changed for a day after you start it; after that it is the record
-of its day and opens read-only, though you can still copy from it or delete it. A
+of its day and opens read-only, though you can still copy from it or delete it. You
+can also add to it: a later note goes under the text with its own date, and can be
+taken back for a day. A
 deleted entry waits in Settings → Recently deleted for 30 days. If the disk is full or
 a save fails for some other reason, the bar says so, the text stays where it is, and
 the app keeps trying and will not close without asking. Each entry is stamped
 with the time and with where you wrote it; the stamp sits under the date, and
 clicking it lets you correct it.
+
+When you wrote on the same day of an earlier year, the sidebar says so in one line
+above the list, and clicking it (or Ctrl+Shift+D) lists those entries.
 
 While you type, everything around the text fades: the sidebar, the word count, the
 scrollbar and the top bar. Moving the mouse brings them back. Settings → Writing can
@@ -63,6 +68,7 @@ The keys are the ones VS Code uses. The ones you will reach for most:
 | Ctrl+B | pin the entry sidebar beside the text, or unpin it |
 | Ctrl+F, Ctrl+Shift+F | find in this entry, search all entries |
 | Ctrl+Shift+R | entries close in meaning to this one |
+| Ctrl+Shift+D | entries from this day in earlier years |
 | Ctrl+G | go to a date |
 | Ctrl+PageUp, Ctrl+PageDown | newer and older entry |
 | Ctrl+1, Ctrl+2, Ctrl+, | Write, Numbers, Settings |
@@ -86,6 +92,24 @@ for which words exist, [wordfreq](https://github.com/rspeer/wordfreq) for how co
 they are) is combined with counts of the words and phrases in your own entries,
 learned in memory while the journal is unlocked and forgotten when it locks. Settings →
 Writing turns either part off.
+
+## Search filters
+
+The sidebar's search also takes filters, mixed with words or alone. The line under the
+field says how they were read.
+
+| Type | Finds |
+|---|---|
+| `in:october`, `in:2025`, `in:"october 2025"` | entries from that month or year |
+| `on:2026-10-05`, `on:yesterday` | entries from that day |
+| `since:2026-09`, `after:2026-09`, `before:2026-09` | from its start on, after its end, before its start |
+| `mood<=2`, `sleep>7`, `mood=3` | a scale or number tracker with such an answer |
+| `exercised:yes`, `exercised:no` | a checkbox; "no" counts from the first time you checked it |
+| `weather:rain` | a choice or a short answer |
+
+So `tired mood<=2 in:october` finds the low days of October when you wrote "tired".
+Write a tracker's name without its spaces or with hyphens (`hours-of-sleep>7`), or only
+its start when no other tracker starts the same.
 
 ## Searching by meaning
 
@@ -125,6 +149,11 @@ quiet line under the editor offers to update it, and Settings can move the
 home-stamped entries of any span of days to the right spot, for the month you
 forgot to.
 
+The stamp names the nearest town ("Boulder, CO", or "near Estes Park, CO" when it is
+over 10 km away), looked up in a list of 170,000 towns that comes with the app, so no
+one is asked where you are. Rest the pointer on it for the coordinates, which are
+what is kept.
+
 ## Trackers
 
 Settings → Trackers lets you add your own questions to the bottom of each new
@@ -140,6 +169,23 @@ The Numbers page counts entries, words and streaks, draws a year of writing by d
 and which hours you write in, sums up each tracker, and lists your most used words,
 the words new this month, and any one word's use over time. It fits Zipf's law and
 Heaps' law to your own writing on log-log axes. Hover over any mark for its value.
+
+"Trackers together" looks for trackers that move together on the same day, or with one
+a day behind the other: "When “Hours of sleep” is higher, “Mood” tends to be higher the
+next day." It uses Spearman's rank correlation, which asks only whether one tends to
+rise with the other, not whether they follow a straight line. Good and bad days come in
+runs, so two unrelated trackers can look tied for weeks, and the usual formula for p,
+which takes each day as independent, is fooled by that. Here p comes from shuffling
+whole weeks of one tracker 2,000 times and counting how often chance does as well.
+Because many pairs are tried at once, the bar rises with their number (Holm's
+correction), and a pair needs at least 56 days. None of this says what causes what.
+
+Zipf's exponent is fitted by maximum likelihood to how many words you use n times,
+following [Clauset, Shalizi and Newman](https://arxiv.org/abs/0706.1062), because a
+straight line drawn through a log-log plot gives biased exponents and an R² near 1 even
+for data that follows no power law. The p beside it is how often made-up data that does
+follow the law fits it as badly as yours: below 0.1, yours probably does not. A high p
+is not proof, since other long-tailed curves, such as a lognormal, can pass too.
 
 ![The map of where you wrote, zoomed in on Boulder and Denver](docs/screenshots/map.png)
 
@@ -211,8 +257,13 @@ it lower. Your own `.ttf` and `.otf` files in
 ## Also in Settings
 
 A daily reminder (a notification at an hour you choose, unless you have already
-written that day), going back to deleted entries, changing the passphrase, remembering it on this computer, and
-exporting every entry as Markdown.
+written that day), going back to deleted entries, changing the passphrase, remembering
+it on this computer, and exporting every entry as Markdown.
+
+The journal can also lock itself, after 5, 15 or 60 minutes without use or when the
+computer goes to sleep. Both are off until you turn them on, and are set for each
+computer. What you were writing is saved first, and if it cannot be saved the journal
+stays open and tries again.
 
 ## How the encryption works
 
@@ -244,6 +295,7 @@ against a journal written by the earlier Python version.
 | A lost or stolen phone | It holds no key that reads entries; revoke its token |
 | Someone with a stolen token deletes or overwrites what is on GitHub | Mostly: your computers ask before following a large deletion and keep deleted entries for 30 days, and the repository's history keeps every earlier version. An entry they overwrite is replaced on your computers too, until you restore it from that history |
 | Someone who knew your passphrase before you changed it | No, if they can read the repository: its history keeps the key wrapped with the old passphrase |
+| Someone sits down at your unlocked computer | Only once the journal has locked, which it does by itself if you ask it to. If this computer remembers the passphrase, reopening the journal unlocks it |
 | Malware running as you on your computer | No: it could read the remembered key or your keystrokes |
 | Someone with the public key and repository access adds fake entries | No: encryption gives secrecy, not proof of who wrote an entry |
 | GitHub learning when and how much you write | No: commit times and entry counts are visible |
@@ -281,13 +333,14 @@ with the journal's own key (the `ANDROID_KEYSTORE` and `ANDROID_KEYSTORE_PASSWOR
 repository secrets), because Android installs an update only over an app signed
 with the same key.
 
-Three tools in `tool/` made files that are committed, one makes the search model
+Four tools in `tool/` made files that are committed, one makes the search model
 at build time, and one measures:
 
 | Tool | Does |
 |---|---|
 | `build_fonts.dart` | downloads the bundled fonts from Fontsource |
 | `build_map.dart` | downloads Natural Earth's shapes and simplifies them into `assets/map` |
+| `build_places.py` | writes the list of towns, `assets/places.tsv.gz`, from GeoNames |
 | `make_accent_folds.py` | writes the accent table the search tokenizer uses, `lib/core/accent_folds.dart` |
 | `build_search_model.dart` | downloads gte-small and converts it into `build/search-model` |
 | `benchmark.dart` | times unlocking, loading, search and the Numbers report on invented journals |
@@ -302,6 +355,8 @@ them.
 
 The bundled fonts are under the SIL Open Font License (see `assets/fonts/licenses`).
 The map is drawn from [Natural Earth](https://www.naturalearthdata.com), which is in
-the public domain. The search model, gte-small, is by Zehan Li, Xin Zhang, Yanzhao
+the public domain. The towns are from [GeoNames](https://www.geonames.org), under
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), reduced to their names,
+regions and coordinates. The search model, gte-small, is by Zehan Li, Xin Zhang, Yanzhao
 Zhang, Dingkun Long, Pengjun Xie and Meishan Zhang (Alibaba DAMO Academy), under the
 MIT license, which the build puts beside it.

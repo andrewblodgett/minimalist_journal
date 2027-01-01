@@ -34,7 +34,7 @@ class PhoneWritePage extends StatelessWidget {
   Widget build(BuildContext context) {
     final look = Look.of(context);
     return ListenableBuilder(
-      listenable: session,
+      listenable: Listenable.merge([session, session.placeNamer]),
       builder: (context, _) => Column(
         children: [
           Expanded(
@@ -98,12 +98,12 @@ class PhoneWritePage extends StatelessWidget {
     );
   }
 
-  /// "9:14 pm  ·  40.0150, −105.2705 · GPS ±9 m"
+  /// "9:14 pm  ·  Boulder, CO · GPS ±9 m"
   String _stamp() {
     final time = clockTime(session.started.wall);
     final location = session.location;
     if (location != null) {
-      return '$time  ·  ${coordinatesLabel(location)} · ${sourceLabel(location)}';
+      return '$time  ·  ${session.placeNamer.label(location)} · ${sourceLabel(location)}';
     }
     return session.locating ? '$time  ·  finding where you are…' : time;
   }

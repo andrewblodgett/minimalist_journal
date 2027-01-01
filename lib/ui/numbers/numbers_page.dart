@@ -18,6 +18,7 @@ import '../report_keeper.dart';
 import '../typography.dart';
 import 'headline.dart';
 import 'places.dart';
+import 'relations.dart';
 import 'times.dart';
 import 'trackers.dart';
 import 'vocabulary.dart';
@@ -109,6 +110,8 @@ class _NumbersPageState extends State<NumbersPage> {
                 _Section('Trackers', [
                   for (final summary in report.trackers) TrackerSummary(summary),
                 ]),
+              if (report.trackers.length > 1)
+                _Section('Trackers together', [RelationsSection(relations: report.relations)]),
               _Section('Your words', [TopWords(report: report, onWord: _lookUp)]),
               _Section('New this month', [NewWords(report: report, onWord: _lookUp)]),
               _Section('Look up a word', key: _lookupKey, [

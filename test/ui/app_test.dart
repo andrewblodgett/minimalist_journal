@@ -206,12 +206,7 @@ void main() {
     );
     await unlock(tester, app);
     app.showPage(JournalPage.numbers);
-    await tester.pump();
-    for (var i = 0; i < 300 && app.reports.updating; i++) {
-      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 10)));
-      await tester.pump();
-    }
-    expect(app.reports.updating, isFalse, reason: 'the report never arrived');
+    await settleReport(tester, app);
     expect(find.text('THE LAST YEAR'), findsOneWidget);
     for (final field in ['Slept well', 'Mood', 'Ran', 'Weather', 'Note']) {
       expect(find.text(field), findsOneWidget);

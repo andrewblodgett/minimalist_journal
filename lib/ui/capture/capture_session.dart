@@ -27,6 +27,7 @@ import '../../core/settings.dart';
 import '../../core/text.dart';
 import '../../platform/phone.dart';
 import '../editor_session.dart' show autosaveDelay;
+import '../place_namer.dart';
 
 const sendEvery = Duration(minutes: 5);
 const freshPageAfter = Duration(hours: 1);
@@ -38,13 +39,17 @@ class CaptureSession extends ChangeNotifier {
     required this.bundledPrompts,
     this.remoteFor = pairedRemote,
     this.clock = DateTime.now,
-  }) {
+    PlaceNamer? placeNamer,
+  }) : placeNamer = placeNamer ?? PlaceNamer() {
     controller.addListener(_onEdit);
   }
 
   final CaptureStore store;
   final PhoneServices phone;
   final String bundledPrompts;
+
+  /// Names the town you are in.
+  final PlaceNamer placeNamer;
 
   /// How to reach the journal's repository (tests point it at a fake GitHub).
   final GitHubRemote Function(RepoAccess) remoteFor;

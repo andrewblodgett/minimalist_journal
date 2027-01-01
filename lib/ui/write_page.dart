@@ -9,7 +9,8 @@
 /// The editor is a single column of text at your chosen width, centred on the
 /// window as far as the pinned sidebar allows (lib/ui/content_column.dart). Above
 /// it: the entry's date, its time and location stamp (click the stamp to correct
-/// it), and the day's prompt. Under it: your tracker form. A click anywhere else on
+/// it), and the day's prompt. Under it: notes added later (lib/ui/later_notes.dart)
+/// and your tracker form. A click anywhere else on
 /// the page puts the caret in the nearest place in the text. While you type, the sidebar and the
 /// footer fade (and the top bar, if Settings says so); moving the mouse
 /// anywhere in the window brings them back.
@@ -32,7 +33,9 @@ import 'content_column.dart';
 import 'editor_session.dart';
 import 'form_fields.dart';
 import 'format.dart';
+import 'later_notes.dart';
 import 'map_view.dart';
+import 'place_namer.dart';
 import 'shell.dart';
 import 'sidebar.dart';
 import 'typography.dart';
@@ -417,7 +420,11 @@ class _EditorPaneState extends State<_EditorPane> {
                               child: Padding(
                                 padding: const EdgeInsets.symmetric(horizontal: contentMargin),
                                 child: ListenableBuilder(
-                                  listenable: Listenable.merge([editor, app.journal]),
+                                  listenable: Listenable.merge([
+                                    editor,
+                                    app.journal,
+                                    app.placeNamer,
+                                  ]),
                                   builder: (context, _) => _page(look, constraints.maxHeight),
                                 ),
                               ),
@@ -492,6 +499,7 @@ class _EditorPaneState extends State<_EditorPane> {
         const SizedBox(height: 6),
         _Stamp(
           editor: editor,
+          placeNamer: app.placeNamer,
           onFix: readOnly ? null : () => setState(() => _fixingLocation = !_fixingLocation),
         ),
         if (readOnly) ...[
@@ -529,6 +537,10 @@ class _EditorPaneState extends State<_EditorPane> {
           menuItemsAt: editor.aids.menuItemsAt,
           readOnly: readOnly,
         ),
+        if (readOnly || (editor.entry?.laterNotes.isNotEmpty ?? false)) ...[
+          const SizedBox(height: 40),
+          LaterNotes(key: ValueKey('notes ${editor.page}'), editor: editor),
+        ],
         if (fields.isNotEmpty) ...[
           const SizedBox(height: 48),
           TrackerFormView(
@@ -552,13 +564,14 @@ class _EditorPaneState extends State<_EditorPane> {
   }
 }
 
-/// "9:14 pm · 40.0150, −105.2705 · home": the stamp under the date. Clicking
-/// the place opens a small editor to correct it, unless the entry is read-only
-/// ([onFix] null).
+/// "9:14 pm · Boulder, CO · home": the stamp under the date. Resting on the place
+/// shows its coordinates, and clicking it opens a small editor to correct it, unless
+/// the entry is read-only ([onFix] null).
 class _Stamp extends StatelessWidget {
-  const _Stamp({required this.editor, required this.onFix});
+  const _Stamp({required this.editor, required this.placeNamer, required this.onFix});
 
   final EditorSession editor;
+  final PlaceNamer placeNamer;
   final VoidCallback? onFix;
 
   @override
@@ -570,7 +583,7 @@ class _Stamp extends StatelessWidget {
     final caption = look.type.small;
     final String where;
     if (location != null) {
-      where = '${coordinatesLabel(location)} · ${sourceLabel(location)}';
+      where = '${placeNamer.label(location)} · ${sourceLabel(location)}';
     } else if (place != null && place.isNotEmpty) {
       where = place;
     } else if (onFix != null) {
@@ -578,14 +591,17 @@ class _Stamp extends StatelessWidget {
     } else {
       return Text(clockTime(editor.started.wall), style: caption);
     }
+    final named = onFix == null
+        ? Text(where, style: caption)
+        : TextLink(where, onTap: onFix, style: caption);
     return Wrap(
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
         Text('${clockTime(editor.started.wall)}  ·  ', style: caption),
-        if (onFix == null)
-          Text(where, style: caption)
+        if (location == null)
+          named
         else
-          TextLink(where, onTap: onFix, style: caption),
+          HoverTip(message: coordinatesLabel(location), child: named),
       ],
     );
   }

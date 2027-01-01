@@ -4,9 +4,11 @@
 /// A search lists the entries with the words first, by month, then the
 /// entries close to it in meaning (lib/ui/meaning_search.dart), closest first.
 ///
+/// The search also takes filters, such as mood<=2 or in:october (lib/core/query.dart).
+///
 /// The list can also be narrowed to the entries written near a dot on the
-/// map, or to those close in meaning to the open entry (Ctrl+Shift+R), which
-/// are listed closest first.
+/// map, to those from the same day of earlier years (Ctrl+Shift+D), or to those
+/// close in meaning to the open entry (Ctrl+Shift+R), which are listed closest first.
 ///
 /// While the journal is locked the sidebar asks for the passphrase instead.
 /// Writing never needs it, so the editor works either way.
@@ -21,8 +23,11 @@ import 'package:flutter/widgets.dart';
 import '../core/crypto.dart' as crypto;
 import '../core/dates.dart';
 import '../core/entry.dart';
+import '../core/forms.dart';
 import '../core/meaning.dart' show MeaningMatch;
+import '../core/query.dart';
 import '../core/search.dart';
+import '../core/stats.dart' show dayOf, onThisDay;
 import 'app_state.dart';
 import 'format.dart';
 import 'meaning_search.dart';
@@ -215,7 +220,14 @@ class _EntryListState extends State<_EntryList> {
   final _scroll = ScrollController();
 
   List<Entry>? _source;
-  String _query = '';
+  TrackerForm? _form;
+
+  /// What is typed in the search field, and how it was understood.
+  String _typed = '';
+  EntryQuery _search = const EntryQuery('', []);
+
+  /// The words searched for, without the filters typed with them.
+  String get _query => _search.words;
   ListFilter? _filter;
 
   /// What the model answered for a [RelatedFilter], and where in each entry
@@ -223,7 +235,7 @@ class _EntryListState extends State<_EntryList> {
   List<MeaningMatch>? _related;
   Map<String, int> _passageOf = const {};
 
-  /// The entries the filter leaves (all of them without one).
+  /// The entries the list's filter and the search's leave (all, without any).
   List<Entry> _pool = const [];
 
   /// The entries with the query's words.
@@ -284,7 +296,8 @@ class _EntryListState extends State<_EntryList> {
 
   void _refresh() {
     final entries = app.journal.entries;
-    final query = app.shell.sidebarQuery.text.trim();
+    final form = app.journal.form;
+    final typed = app.shell.sidebarQuery.text.trim();
     final filter = app.shell.listFilter;
     // The same list until the index changes (MeaningSearch.relatedTo).
     final related = switch (filter) {
@@ -292,27 +305,33 @@ class _EntryListState extends State<_EntryList> {
       _ => null,
     };
     if (identical(entries, _source) &&
-        query == _query &&
+        identical(form, _form) &&
+        typed == _typed &&
         identical(filter, _filter) &&
         identical(related, _related)) {
       return;
     }
-    final queryChanged = query != _query;
+    final understood = EntryQuery.parse(typed, fields: form.fields, today: DateTime.now());
+    final wordsChanged = understood.words != _query;
     final filterChanged = !identical(filter, _filter);
     _source = entries;
-    _query = query;
+    _form = form;
+    _typed = typed;
+    _search = understood;
     _filter = filter;
     _related = related;
     _passageOf = {
       for (final match in related ?? const <MeaningMatch>[]) match.entryId: match.passageStart,
     };
-    _pool = switch (filter) {
+    final listed = switch (filter) {
       null => entries,
       PlaceFilter(:final ids) => entries.where((entry) => ids.contains(entry.id)).toList(),
+      OnThisDayFilter(:final day) => onThisDay(entries, day),
       RelatedFilter() => _entriesOf(entries, related!),
     };
-    _found = query.isEmpty ? _pool : search(_pool, query);
-    if (queryChanged) _askMeaning();
+    _pool = understood.narrow(listed);
+    _found = _query.isEmpty ? _pool : search(_pool, _query);
+    if (wordsChanged) _askMeaning();
     _buildRows();
     // A list narrowed afresh puts the arrow keys on its first entry.
     if (filterChanged && filter != null) _cursor = _listed.firstOrNull?.id;
@@ -484,17 +503,31 @@ class _EntryListState extends State<_EntryList> {
           ),
         ),
         // Entries picked on the map say so in place of the usual count.
-        if (_filter == null || _query.isNotEmpty)
+        if (_filter == null || _typed.isNotEmpty)
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 6),
-            child: Text(
-              _summary(journal.entries, journal.unreadable.length),
-              style: look.type.small,
+            child: ListenableBuilder(
+              listenable: app.shell.sidebarSearchFocus,
+              builder: (context, _) => Text(
+                _typed.isEmpty && app.shell.sidebarSearchFocus.hasFocus
+                    ? _filterHint(journal.form)
+                    : _summary(journal.entries, journal.unreadable.length),
+                style: look.type.small,
+              ),
             ),
           ),
+        if (_search.filters.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
+            child: Text(
+              _search.description,
+              style: look.type.small.copyWith(color: look.colors.ink),
+            ),
+          ),
+        if (_filter == null && _typed.isEmpty) _onThisDayLink(look),
         if (_filter case final filter?)
           Padding(
-            padding: EdgeInsets.fromLTRB(16, _query.isEmpty ? 8 : 0, 16, 6),
+            padding: EdgeInsets.fromLTRB(16, _typed.isEmpty ? 8 : 0, 16, 6),
             child: Wrap(
               spacing: 10,
               children: [
@@ -507,7 +540,7 @@ class _EntryListState extends State<_EntryList> {
               ],
             ),
           ),
-        if (_filter case RelatedFilter(:final entry) when _pool.isEmpty && _query.isEmpty)
+        if (_filter case RelatedFilter(:final entry) when _pool.isEmpty && _typed.isEmpty)
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
             child: Text(
@@ -529,8 +562,39 @@ class _EntryListState extends State<_EntryList> {
     );
   }
 
+  /// How many entries the open page's day has in earlier years, to click for them.
+  Widget _onThisDayLink(Look look) {
+    final count = onThisDay(app.journal.entries, dayOf(app.editor.started)).length;
+    if (count == 0) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
+      child: Align(
+        alignment: Alignment.centerLeft,
+        child: TextLink(
+          '${entriesLabel(count)} on this day in earlier years',
+          style: look.type.small,
+          onTap: app.showOnThisDay,
+        ),
+      ),
+    );
+  }
+
+  /// Shown until something is typed, with one of your own trackers as the example.
+  static String _filterHint(TrackerForm form) {
+    final number = form.active
+        .where((field) => field.kind == FieldKind.scale || field.kind == FieldKind.number)
+        .firstOrNull;
+    final example = number == null
+        ? 'since:2026-11'
+        : '${number.label.toLowerCase().replaceAll(' ', '-')}>=3';
+    return 'Words, or filters such as in:october or $example';
+  }
+
   String _filterLabel(ListFilter filter) => switch (filter) {
     PlaceFilter(:final label) => label,
+    OnThisDayFilter(:final day) =>
+      '${_pool.isEmpty ? 'Nothing' : entriesLabel(_pool.length)} from ${day.day} '
+          '${monthName(day)} in earlier years',
     RelatedFilter(:final entry) =>
       '${_pool.isEmpty ? 'Close' : '${entriesLabel(_pool.length)} close'} '
           'in meaning to ${plainDate(entry.created.wall)}',
@@ -550,7 +614,9 @@ class _EntryListState extends State<_EntryList> {
 
   String _summary(List<Entry> all, int unreadable) {
     final String text;
-    if (_query.isNotEmpty) {
+    if (_query.isEmpty && _search.filters.isNotEmpty) {
+      text = _found.isEmpty ? 'Nothing matches.' : '${entriesLabel(_found.length)} match';
+    } else if (_query.isNotEmpty) {
       final close = _closeCount == 0 ? '' : ' · $_closeCount close in meaning';
       final reading = switch (meaning) {
         final meaning? when meaning.enabled && meaning.indexing =>
@@ -634,7 +700,7 @@ class _EntryTile extends StatelessWidget {
     final wall = entry.created.wall;
     final (preview, spans) = switch (passageStart) {
       final start? => (snippetFrom(entry.body, start, limit: 90), const <Span>[]),
-      null => snippet(entry.body, query: query, limit: 90),
+      null => snippet(entry.allText, query: query, limit: 90),
     };
     return MouseRegion(
       cursor: SystemMouseCursors.click,

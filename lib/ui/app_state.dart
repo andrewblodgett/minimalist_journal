@@ -2,15 +2,21 @@
 /// window shows, the window itself), and the actions commands run on them.
 library;
 
+import 'dart:async';
+
 import 'package:cosmic_kit/cosmic_kit.dart';
 import 'package:flutter/widgets.dart';
 
 import '../core/entry.dart';
+import '../core/stats.dart' show dayOf;
+import '../platform/sleep.dart';
+import 'auto_lock.dart';
 import 'commands.dart';
 import 'editor_session.dart';
 import 'journal.dart';
 import 'keys.dart';
 import 'meaning_search.dart';
+import 'place_namer.dart';
 import 'report_keeper.dart';
 import 'shell.dart';
 
@@ -22,8 +28,10 @@ class AppState {
     required this.window,
     DesktopThemeWatcher? desktop,
     this.meaning,
+    PlaceNamer? placeNamer,
     this.userFonts = const [],
-  }) : desktop = desktop ?? DesktopThemeWatcher.fixed(DesktopTheme.unknown) {
+  }) : desktop = desktop ?? DesktopThemeWatcher.fixed(DesktopTheme.unknown),
+       placeNamer = placeNamer ?? PlaceNamer() {
     commands = buildCommands(this);
     window.onCloseRequested = quit;
     shell.addListener(_endPreviewWithPicker);
@@ -39,6 +47,11 @@ class AppState {
 
   /// Search by meaning, or null where the app runs without it (most tests).
   final MeaningSearch? meaning;
+
+  /// Names the towns entries were written in.
+  final PlaceNamer placeNamer;
+
+  late final autoLock = AutoLock(journal, lock: lock);
 
   /// The Numbers page's report, kept between visits.
   final reports = ReportKeeper();
@@ -57,6 +70,8 @@ class AppState {
   Future<void> start() async {
     await journal.unlockWithRemembered();
     journal.sync.start();
+    autoLock.listenForSleep(computerSleeps());
+    unawaited(placeNamer.load());
     focusEditor();
   }
 
@@ -110,11 +125,15 @@ class AppState {
   }
 
   /// Put the entries out of reach again. What could not be saved stays open, as
-  /// locking would lose it.
+  /// locking would lose it; so does a page not yet begun, with the tracker answers
+  /// that may be on it.
   void lock() {
     if (!saveEverything()) return;
-    editor.newEntry();
-    shell.filterList(null);
+    if (editor.entry != null) editor.newEntry();
+    shell
+      ..filterList(null)
+      ..closeSheet(); // it may list entries
+    reports.forget();
     journal.lock();
   }
 
@@ -156,6 +175,9 @@ class AppState {
   void showRelated() {
     if (editor.entry case final entry?) _showFiltered(RelatedFilter(entry));
   }
+
+  /// List the entries from the open page's day of earlier years in the sidebar.
+  void showOnThisDay() => _showFiltered(OnThisDayFilter(dayOf(editor.started)));
 
   void _showFiltered(ListFilter filter) {
     shell
@@ -228,6 +250,8 @@ class AppState {
   void dispose() {
     shell.removeListener(_endPreviewWithPicker);
     reports.dispose();
+    autoLock.dispose();
+    placeNamer.dispose();
     unlockFocus.dispose();
     findFocus.dispose();
   }

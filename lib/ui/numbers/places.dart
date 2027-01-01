@@ -4,7 +4,6 @@ library;
 import 'package:flutter/widgets.dart';
 
 import '../../core/entry.dart';
-import '../../core/geo.dart';
 import '../../core/map_data.dart';
 import '../app_state.dart';
 import '../format.dart';
@@ -44,11 +43,12 @@ class _PlacesSectionState extends State<PlacesSection> {
       x: dots.map((dot) => dot.point.x).reduce((a, b) => a + b) / dots.length,
       y: dots.map((dot) => dot.point.y).reduce((a, b) => a + b) / dots.length,
     ));
-    final near = coordinatesLabel(
+    final place = widget.app.placeNamer.label(
       Location(lat: middle.lat, lon: middle.lon, source: Location.manual),
     );
+    final near = place.startsWith('near ') ? place : 'near $place';
     widget.app.showPlace(
-      PlaceFilter('${entriesLabel(dots.length)} near $near', {for (final dot in dots) dot.id}),
+      PlaceFilter('${entriesLabel(dots.length)} $near', {for (final dot in dots) dot.id}),
     );
   }
 

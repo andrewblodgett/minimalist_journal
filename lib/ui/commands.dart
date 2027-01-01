@@ -359,6 +359,15 @@ List<Command> buildCommands(AppState app) {
       available: () => !journal.isLocked && editor.entry != null && (app.meaning?.enabled ?? false),
     ),
 
+    Command(
+      id: 'find.onThisDay',
+      title: 'On this day in earlier years',
+      group: CommandGroup.find,
+      keys: [_ctrl(LogicalKeyboardKey.keyD, shift: true)],
+      run: app.showOnThisDay,
+      available: () => !journal.isLocked,
+    ),
+
     // --- view ---
     Command(
       id: 'view.palette',

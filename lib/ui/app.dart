@@ -3,6 +3,7 @@
 library;
 
 import 'package:cosmic_kit/cosmic_kit.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../core/fonts.dart';
@@ -48,11 +49,8 @@ class _Content extends StatelessWidget {
     // Keys a focused widget did not handle arrive here. Being a scope, it also
     // keeps focus when a text field lets go of it, so commands still work.
     onKeyEvent: (node, event) => app.onKey(event),
-    // Moving the mouse anywhere ends typing, bringing back what faded, the top
-    // bar included.
-    child: Listener(
-      behavior: HitTestBehavior.translucent,
-      onPointerHover: (_) => app.editor.stopTyping(),
+    child: _Usage(
+      app: app,
       child: Stack(
         children: [
           Column(
@@ -67,6 +65,52 @@ class _Content extends StatelessWidget {
         ],
       ),
     ),
+  );
+}
+
+/// Notices the keyboard and the pointer being used anywhere in the window, which puts
+/// off locking. Moving the mouse also ends typing, bringing back what faded, the top
+/// bar included.
+class _Usage extends StatefulWidget {
+  const _Usage({required this.app, required this.child});
+
+  final AppState app;
+  final Widget child;
+
+  @override
+  State<_Usage> createState() => _UsageState();
+}
+
+class _UsageState extends State<_Usage> {
+  AppState get app => widget.app;
+
+  @override
+  void initState() {
+    super.initState();
+    HardwareKeyboard.instance.addHandler(_onKey);
+  }
+
+  @override
+  void dispose() {
+    HardwareKeyboard.instance.removeHandler(_onKey);
+    super.dispose();
+  }
+
+  bool _onKey(KeyEvent event) {
+    app.autoLock.used();
+    return false; // only noticed, not handled
+  }
+
+  @override
+  Widget build(BuildContext context) => Listener(
+    behavior: HitTestBehavior.translucent,
+    onPointerDown: (_) => app.autoLock.used(),
+    onPointerSignal: (_) => app.autoLock.used(),
+    onPointerHover: (_) {
+      app.autoLock.used();
+      app.editor.stopTyping();
+    },
+    child: widget.child,
   );
 }
 

@@ -148,11 +148,7 @@ void main() {
       final edges = <double>[tester.getTopLeft(find.text(fullDate(DateTime.now()))).dx];
       for (final page in [JournalPage.numbers, JournalPage.settings]) {
         app.showPage(page);
-        await tester.pump();
-        for (var i = 0; i < 300 && app.reports.updating; i++) {
-          await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 10)));
-          await tester.pump();
-        }
+        await settleReport(tester, app);
         final heading = find.descendant(
           of: find.byType(ColumnPage),
           matching: find.text(page.title),

@@ -130,6 +130,18 @@ Future<void> settleMeaning(WidgetTester tester, MeaningSearch meaning) async {
   await tester.pump();
 }
 
+/// Wait (for real) until the Numbers page shows its report.
+Future<void> settleReport(WidgetTester tester, AppState app) async {
+  await tester.pump();
+  for (var waited = 0; app.reports.updating; waited++) {
+    if (waited > 500) fail('the report never arrived');
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 10)));
+    await tester.pump();
+  }
+  // The report can arrive just after a frame was drawn, which is then still without it.
+  await tester.pump();
+}
+
 /// Stop search by meaning's timers, which would outlive the test.
 void stopMeaning(AppState app) => app.meaning?.dispose();
 

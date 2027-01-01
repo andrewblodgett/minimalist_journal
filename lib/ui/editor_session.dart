@@ -11,7 +11,8 @@
 ///
 /// An entry opens read-only once it is more than a day old ([changeableFor]).
 /// The clock is asked each time, so an entry left open past its day locks
-/// at the next change, after what was typed is saved.
+/// at the next change, after what was typed is saved. It then takes later notes
+/// ([noteDraft]), which are saved with everything else.
 library;
 
 import 'dart:async';
@@ -57,6 +58,10 @@ class EditorSession extends ChangeNotifier {
   final controller = EditorTextController();
   final focus = FocusNode(debugLabel: 'editor');
   late final WritingAids aids;
+
+  /// A later note being written under an entry that can no longer be changed. The
+  /// next [save] adds it to the entry.
+  final noteDraft = TextEditingController();
 
   /// Which page is open, counting up with each one opened. The text field is made
   /// anew for each, so that undo never reaches back into another page's text.
@@ -215,7 +220,9 @@ class EditorSession extends ChangeNotifier {
   /// again every [retryDelay]; [Journal.saveProblem] says why.
   bool save() {
     _autosave?.cancel();
-    if (!_dirty || journal.vault == null) return true;
+    if (journal.vault == null) return true;
+    _addNote();
+    if (!_dirty) return true;
     final body = controller.text;
     final current = _entry;
     if (current == null && body.trim().isEmpty) return true; // nothing written yet
@@ -233,6 +240,32 @@ class EditorSession extends ChangeNotifier {
     _status = 'saved ${clockTime(saved.modified.wall)}';
     notifyListeners();
     return true;
+  }
+
+  /// Put what is in [noteDraft] under the open entry, still to be written.
+  void _addNote() {
+    final text = noteDraft.text.trim();
+    final current = _entry;
+    if (text.isEmpty || current == null || !readOnly) return;
+    _entry = current.copyWith(laterNotes: [...current.laterNotes, LaterNote(Moment.now(), text)]);
+    _dirty = true;
+    noteDraft.clear();
+  }
+
+  /// Take back a later note, for a day after it was added.
+  void removeNote(LaterNote note) {
+    final current = _entry;
+    if (current == null || !note.removableAt(DateTime.now())) return;
+    _write(
+      current.copyWith(
+        laterNotes: [
+          for (final kept in current.laterNotes)
+            if (kept != note) kept,
+        ],
+        modified: Moment.now(),
+      ),
+    );
+    notifyListeners();
   }
 
   /// Write the open entry as [changed] to its file.
@@ -372,6 +405,7 @@ class EditorSession extends ChangeNotifier {
     journal.removeListener(_onJournalChanged);
     aids.dispose();
     controller.dispose();
+    noteDraft.dispose();
     focus.dispose();
     super.dispose();
   }

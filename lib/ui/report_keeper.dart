@@ -43,6 +43,9 @@ class ReportKeeper extends ChangeNotifier {
     return _report;
   }
 
+  /// Drop the report, which quotes your words, when the journal locks.
+  void forget() => _report = _madeFrom = _making = null;
+
   /// Kept apart from [reportFor] so the isolate's closure captures only what
   /// it needs, not this object and its listeners.
   static Future<Report> _make(List<Entry> entries, Moment now, List<TrackerField> fields) =>

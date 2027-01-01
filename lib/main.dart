@@ -61,4 +61,5 @@ Future<void> _startPhone(String bundledPrompts) async {
     bundledPrompts: bundledPrompts,
   )..start();
   runApp(CaptureApp(session: session));
+  await session.placeNamer.load();
 }
