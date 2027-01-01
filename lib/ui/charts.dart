@@ -185,7 +185,12 @@ class ColumnChart extends StatelessWidget {
       children: [
         SizedBox(
           width: rowLabelWidth - 8,
-          child: Text(thousands(most), style: axisStyle(context), textAlign: TextAlign.right),
+          // A long number shrinks to fit: on two lines it would not read as one.
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.topRight,
+            child: Text(thousands(most), style: axisStyle(context)),
+          ),
         ),
         const SizedBox(width: 8),
         MarkChart(size: Size(values.length * step, height), marks: marks, onTap: onTap),
@@ -393,6 +398,13 @@ class _PlotFrame {
   late final double left, right;
   double get bottom => size.height - 24;
 
+  /// Label every so many powers of ten along the bottom, so that none runs into
+  /// the next.
+  int get xLabelEvery {
+    final apart = (right - left) / (xHigh - xLow);
+    return ((_measure(decadeLabel(xHigh)).width + 8) / apart).ceil();
+  }
+
   Offset at(double x, double y) => Offset(
     left + (x - xLow) / (xHigh - xLow) * (right - left),
     bottom - (y - yLow) / (yHigh - yLow) * (bottom - top),
@@ -430,7 +442,7 @@ class _LogLogPainter extends CustomPainter {
     canvas
       ..drawLine(Offset(f.left, f.bottom), Offset(f.right, f.bottom), rule)
       ..drawLine(Offset(f.left, _PlotFrame.top), Offset(f.left, f.bottom), rule);
-    for (var e = f.xLow; e <= f.xHigh; e++) {
+    for (var e = f.xLow; e <= f.xHigh; e += f.xLabelEvery) {
       final x = f.at(e.toDouble(), f.yLow.toDouble()).dx;
       canvas.drawLine(Offset(x, f.bottom), Offset(x, f.bottom + _PlotFrame.tick), rule);
       paintLabel(canvas, decadeLabel(e), f.style, Offset(x, f.bottom + 8), const Alignment(0, -1));

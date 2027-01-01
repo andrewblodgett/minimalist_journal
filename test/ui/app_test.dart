@@ -1,7 +1,9 @@
+import 'package:cosmic_kit/cosmic_kit.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:journal/core/capture.dart';
+import 'package:journal/core/config.dart';
 import 'package:journal/core/entry.dart';
 import 'package:journal/core/forms.dart';
 import 'package:journal/core/moment.dart';
@@ -256,5 +258,40 @@ void main() {
     expect(find.byType(QrView), findsNothing);
     await tester.pumpWidget(const SizedBox());
     app.journal.dispose(); // stops the sync timers
+  });
+
+  testWidgets('a button keeps the entries in view, and this computer remembers', (tester) async {
+    final app = await showApp(tester);
+    await unlock(tester, app);
+    expect(find.text('Search every entry'), findsNothing);
+    await tester.tap(find.bySemanticsLabel('Keep the entries in view'));
+    await tester.pump();
+    expect(find.text('Search every entry'), findsOneWidget);
+    expect(loadConfig(app.journal.places).sidebarPinned, isTrue);
+    await tester.tap(find.bySemanticsLabel('Hide the entries'));
+    await tester.pump();
+    expect(loadConfig(app.journal.places).sidebarPinned, isFalse);
+  });
+
+  testWidgets('a passphrase refused in Settings says so, and can be tried again', (tester) async {
+    final app = await showApp(tester);
+    await unlock(tester, app);
+    app.shell.showSettings(SettingsSection.passphrase);
+    await tester.pump();
+    for (final (hint, text) in [
+      ('The passphrase now', 'a guess'),
+      ('New passphrase', 'some new words'),
+      ('The same again', 'some new words'),
+    ]) {
+      final field = find.ancestor(of: find.text(hint), matching: find.byType(BoxedField));
+      await tester.enterText(find.descendant(of: field, matching: find.byType(EditableText)), text);
+    }
+    await tester.ensureVisible(find.text('Change'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Change'));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 500)));
+    await tester.pump();
+    expect(find.text('That is not the passphrase.'), findsOneWidget);
+    expect(find.text('Change'), findsOneWidget, reason: 'the button came back');
   });
 }

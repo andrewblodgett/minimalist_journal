@@ -21,12 +21,9 @@ const defaultFiguresFont = 'Monaspace Xenon';
 /// own colors and font.
 const defaultLook = LookSettings(glassOpacity: 0.78, interfaceFont: 'Newsreader');
 
-/// (minimum, maximum) for each numeric setting.
-const ranges = <String, (num, num)>{
-  'text_size': (14, 32),
-  'line_height': (1.3, 1.9),
-  'column_width': (35, 120),
-};
+const textSizeRange = (min: 14, max: 32);
+const lineHeightRange = (min: 1.3, max: 1.9);
+const columnWidthRange = (min: 35, max: 120);
 
 class Settings {
   const Settings({
@@ -100,19 +97,15 @@ class Settings {
     typewriter: typewriter ?? this.typewriter,
   ).clamped();
 
+  /// With each number brought into its range, and the line height to two places.
   Settings clamped() {
-    num clamp(String name, num value) {
-      final (low, high) = ranges[name]!;
-      return value < low ? low : (value > high ? high : value);
-    }
-
-    double round2(num value) => (value * 100).round() / 100;
-    return Settings._unchecked(
+    final height = lineHeight.clamp(lineHeightRange.min, lineHeightRange.max);
+    return Settings(
       textFont: textFont,
       figuresFont: figuresFont,
-      textSize: clamp('text_size', textSize).round(),
-      lineHeight: round2(clamp('line_height', lineHeight)),
-      columnWidth: clamp('column_width', columnWidth).round(),
+      textSize: textSize.clamp(textSizeRange.min, textSizeRange.max),
+      lineHeight: (height * 100).round() / 100,
+      columnWidth: columnWidth.clamp(columnWidthRange.min, columnWidthRange.max),
       look: look,
       checkSpelling: checkSpelling,
       suggestWords: suggestWords,
@@ -121,20 +114,6 @@ class Settings {
       typewriter: typewriter,
     );
   }
-
-  const Settings._unchecked({
-    required this.textFont,
-    required this.figuresFont,
-    required this.textSize,
-    required this.lineHeight,
-    required this.columnWidth,
-    required this.look,
-    required this.checkSpelling,
-    required this.suggestWords,
-    required this.searchByMeaning,
-    required this.fadeTopBar,
-    required this.typewriter,
-  });
 
   Map<String, Object> toJson() => {
     'text_font': textFont,

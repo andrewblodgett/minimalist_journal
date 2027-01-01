@@ -49,7 +49,13 @@ class Places {
 
 /// Per-device settings that are not part of the journal itself.
 class Config {
-  const Config({this.vaultPath = '', this.syncRepo = '', this.syncBranch = 'main', this.home});
+  const Config({
+    this.vaultPath = '',
+    this.syncRepo = '',
+    this.syncBranch = 'main',
+    this.home,
+    this.sidebarPinned = false,
+  });
 
   /// Empty means the default location.
   final String vaultPath;
@@ -62,6 +68,9 @@ class Config {
   /// no answer. Kept on the device (never synced), since it is your address.
   final Location? home;
 
+  /// Whether the entry sidebar stays beside the text on this screen.
+  final bool sidebarPinned;
+
   String vaultRoot(Places places) {
     final override = Platform.environment['JOURNAL_VAULT'];
     if (override != null && override.isNotEmpty) return override;
@@ -70,23 +79,35 @@ class Config {
 
   bool get syncing => syncRepo.isNotEmpty;
 
-  Config copyWith({String? vaultPath, String? syncRepo, String? syncBranch, Location? home}) =>
-      Config(
-        vaultPath: vaultPath ?? this.vaultPath,
-        syncRepo: syncRepo ?? this.syncRepo,
-        syncBranch: syncBranch ?? this.syncBranch,
-        home: home ?? this.home,
-      );
+  Config copyWith({
+    String? vaultPath,
+    String? syncRepo,
+    String? syncBranch,
+    Location? home,
+    bool? sidebarPinned,
+  }) => Config(
+    vaultPath: vaultPath ?? this.vaultPath,
+    syncRepo: syncRepo ?? this.syncRepo,
+    syncBranch: syncBranch ?? this.syncBranch,
+    home: home ?? this.home,
+    sidebarPinned: sidebarPinned ?? this.sidebarPinned,
+  );
 
-  Config withoutSync() => Config(vaultPath: vaultPath, home: home);
+  Config withoutSync() => Config(vaultPath: vaultPath, home: home, sidebarPinned: sidebarPinned);
 
-  Config withoutHome() => Config(vaultPath: vaultPath, syncRepo: syncRepo, syncBranch: syncBranch);
+  Config withoutHome() => Config(
+    vaultPath: vaultPath,
+    syncRepo: syncRepo,
+    syncBranch: syncBranch,
+    sidebarPinned: sidebarPinned,
+  );
 
   Map<String, Object> toJson() => {
     'vault_path': vaultPath,
     'sync_repo': syncRepo,
     'sync_branch': syncBranch,
     if (home != null) 'home': home!.toJson(),
+    'sidebar_pinned': sidebarPinned,
   };
 
   static Config fromJson(Map<String, Object?> json) {
@@ -97,6 +118,7 @@ class Config {
       syncRepo: text('sync_repo', ''),
       syncBranch: text('sync_branch', 'main'),
       home: Location.fromJson(json['home']),
+      sidebarPinned: json['sidebar_pinned'] == true,
     );
   }
 }

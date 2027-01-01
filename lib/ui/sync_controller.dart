@@ -96,6 +96,7 @@ class SyncController extends ChangeNotifier {
     required this.environment,
     required this.beforeSync,
     required this.afterSync,
+    this.remoteFor = _gitHub,
   });
 
   final String Function() root;
@@ -108,6 +109,12 @@ class SyncController extends ChangeNotifier {
 
   /// Takes in whatever the sync changed in the journal folder.
   final Future<void> Function(SyncReport) afterSync;
+
+  /// Makes the client for a repository: GitHub's, unless a test says otherwise.
+  final GitHubRemote Function(String repo, String token, String branch) remoteFor;
+
+  static GitHubRemote _gitHub(String repo, String token, String branch) =>
+      GitHubRemote(repo, token, branch: branch);
 
   bool get configured => config().syncing;
 
@@ -171,7 +178,7 @@ class SyncController extends ChangeNotifier {
     if (token == null) {
       throw const SyncError('No GitHub token is stored for sync. Set one in Settings.');
     }
-    final remote = GitHubRemote(config().syncRepo, token, branch: config().syncBranch);
+    final remote = remoteFor(config().syncRepo, token, config().syncBranch);
     try {
       return await syncVault(root(), remote, missing: missing);
     } finally {
@@ -196,7 +203,7 @@ class SyncController extends ChangeNotifier {
   /// Set up sync with a repository and token: checks access first, and
   /// throws [SyncError] if the repository will not do.
   Future<void> connect(String repo, String token, {String branch = 'main'}) async {
-    final remote = GitHubRemote(repo, token, branch: branch);
+    final remote = remoteFor(repo, token, branch);
     try {
       await remote.checkAccess();
     } finally {

@@ -136,9 +136,11 @@ class AppState {
     }
   }
 
-  /// Pin the sidebar beside the text, or unpin it so it hides.
+  /// Pin the sidebar beside the text, or unpin it so it hides. This computer
+  /// remembers which.
   void toggleSidebarPin() {
     shell.togglePin();
+    journal.changeConfig(journal.config.copyWith(sidebarPinned: shell.sidebarPinned));
     if (!shell.sidebarPinned) focusEditor();
   }
 

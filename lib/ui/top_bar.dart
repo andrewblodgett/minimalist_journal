@@ -6,6 +6,8 @@
 /// double-click them to maximize. Nothing page-specific ever goes here.
 library;
 
+import 'dart:math' as math;
+
 import 'package:cosmic_kit/cosmic_kit.dart';
 import 'package:flutter/widgets.dart';
 
@@ -38,56 +40,83 @@ class TopBar extends StatelessWidget {
     child: _bar(context),
   );
 
+  /// The narrowest window with room for the command center in its exact middle.
+  static const _roomToCentre = 900.0;
+
   Widget _bar(BuildContext context) {
-    final shell = app.shell, journal = app.journal, window = app.window;
-    // The command center sits in the exact middle: the two sides share what is
-    // left equally.
+    final window = app.window;
+    final tabs = _Tabs(app: app);
+    final status = _Status(app: app);
+    final buttons = WindowButtons(window: window, onClose: app.quit);
     return TitleBar(
       window: window,
-      child: LayoutBuilder(
-        builder: (context, constraints) => Row(
-          children: [
-            const SizedBox(width: 7),
-            Expanded(
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: ListenableBuilder(
-                  listenable: Listenable.merge([shell, journal]),
-                  builder: (context, _) => Row(
-                    mainAxisSize: MainAxisSize.min,
-                    spacing: 4,
-                    children: [
-                      for (final page in JournalPage.values)
-                        BarTab(
-                          label: page.title,
-                          selected: shell.page == page,
-                          enabled: journal.vault != null,
-                          onTap: () => app.showPage(page),
-                        ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-            SizedBox(
-              width: (constraints.maxWidth * 0.36).clamp(180, 440),
-              child: _CommandCenter(app: app),
-            ),
-            Expanded(
-              child: Align(
-                alignment: Alignment.centerRight,
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
+      child: Padding(
+        padding: const EdgeInsets.only(left: 7),
+        child: LayoutBuilder(
+          builder: (context, constraints) => constraints.maxWidth < _roomToCentre
+              ? Row(
                   children: [
-                    Flexible(child: _Status(app: app)),
+                    tabs,
+                    Expanded(child: _CommandCenter(app: app, showsKeys: false)),
+                    ConstrainedBox(
+                      constraints: BoxConstraints(maxWidth: constraints.maxWidth * 0.2),
+                      child: status,
+                    ),
                     const SizedBox(width: 8),
-                    WindowButtons(window: window, onClose: app.quit),
+                    buttons,
+                  ],
+                )
+              // The two sides share equally what the command center leaves.
+              : Row(
+                  children: [
+                    Expanded(
+                      child: Align(alignment: Alignment.centerLeft, child: tabs),
+                    ),
+                    SizedBox(
+                      width: math.min(constraints.maxWidth * 0.36, 440),
+                      child: _CommandCenter(app: app),
+                    ),
+                    Expanded(
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.end,
+                        children: [
+                          Flexible(child: status),
+                          const SizedBox(width: 8),
+                          buttons,
+                        ],
+                      ),
+                    ),
                   ],
                 ),
-              ),
-            ),
-          ],
         ),
+      ),
+    );
+  }
+}
+
+/// The pages, by name.
+class _Tabs extends StatelessWidget {
+  const _Tabs({required this.app});
+
+  final AppState app;
+
+  @override
+  Widget build(BuildContext context) {
+    final shell = app.shell, journal = app.journal;
+    return ListenableBuilder(
+      listenable: Listenable.merge([shell, journal]),
+      builder: (context, _) => Row(
+        mainAxisSize: MainAxisSize.min,
+        spacing: 4,
+        children: [
+          for (final page in JournalPage.values)
+            BarTab(
+              label: page.title,
+              selected: shell.page == page,
+              enabled: journal.vault != null,
+              onTap: () => app.showPage(page),
+            ),
+        ],
       ),
     );
   }
@@ -95,9 +124,12 @@ class TopBar extends StatelessWidget {
 
 /// The middle of the bar: click it, or press Ctrl+P, to jump to an entry.
 class _CommandCenter extends StatelessWidget {
-  const _CommandCenter({required this.app});
+  const _CommandCenter({required this.app, this.showsKeys = true});
 
   final AppState app;
+
+  /// Whether there is room to say Ctrl+P.
+  final bool showsKeys;
 
   @override
   Widget build(BuildContext context) {
@@ -130,13 +162,14 @@ class _CommandCenter extends StatelessWidget {
                 style: look.type.small.copyWith(color: colors.faint),
               ),
             ),
-            Text(
-              'Ctrl+P',
-              style: JournalType(
-                SettingsScope.of(context),
-                look,
-              ).figureSmall.copyWith(color: colors.faint),
-            ),
+            if (showsKeys)
+              Text(
+                'Ctrl+P',
+                style: JournalType(
+                  SettingsScope.of(context),
+                  look,
+                ).figureSmall.copyWith(color: colors.faint),
+              ),
           ],
         ),
       ),

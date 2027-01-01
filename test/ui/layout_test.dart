@@ -238,4 +238,17 @@ void main() {
       await drag.up();
     });
   });
+
+  testWidgets('every page fits the smallest window', (tester) async {
+    await _loadFont('Newsreader', 'newsreader-latin-normal');
+    await _loadFont('Monaspace Xenon', 'monaspace-xenon-latin-normal');
+    final app = await showApp(tester);
+    await unlock(tester, app);
+    tester.view.physicalSize = const Size(520, 360); // as in linux/runner/main.cc
+    for (final page in JournalPage.values) {
+      app.showPage(page);
+      await _settle(tester); // an overflow would fail the test
+      expect(tester.getBottomRight(find.byType(WindowButtons)).dx, closeTo(520, 12));
+    }
+  });
 }

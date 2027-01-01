@@ -101,6 +101,13 @@ class FakeGitHub {
     refs[branch] = _storeCommit(_storeTree(tree), [head]);
   }
 
+  /// Another device's commit that deletes these files.
+  void deleteDirectly(Iterable<String> paths, [String branch = 'main']) {
+    final head = refs[branch]!;
+    final tree = {...trees[commits[head]!.tree]!}..removeWhere((path, _) => paths.contains(path));
+    refs[branch] = _storeCommit(_storeTree(tree), [head]);
+  }
+
   // --- storage ---
 
   String _storeBlob(List<int> data) {

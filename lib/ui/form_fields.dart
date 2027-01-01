@@ -2,12 +2,21 @@
 /// The desktop and the phone both use it.
 library;
 
+import 'dart:math' as math;
+
 import 'package:cosmic_kit/cosmic_kit.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../core/forms.dart';
 import 'typography.dart';
+
+/// The smallest width and height to give something to press: on a phone, one a
+/// thumb can hit.
+double get _smallestTarget => _onPhone ? 40 : 0;
+
+bool get _onPhone => defaultTargetPlatform == TargetPlatform.android;
 
 class TrackerFormView extends StatefulWidget {
   const TrackerFormView({
@@ -43,6 +52,7 @@ class _TrackerFormViewState extends State<TrackerFormView> {
       children: [
         Clickable(
           onTap: () => setState(() => _open = !_open),
+          tooltip: _open ? 'Hide the questions' : 'Show the questions',
           builder: (context, hovered, focused) => Row(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -102,6 +112,7 @@ class _FieldRow extends StatelessWidget {
     final value = this.value;
     final Widget input = switch (field.kind) {
       FieldKind.checkbox => _Checkbox(
+        label: field.label,
         value: value == true,
         onChanged: (on) => onChanged(on ? true : null),
       ),
@@ -146,7 +157,9 @@ class _FieldRow extends StatelessWidget {
 }
 
 class _Checkbox extends StatelessWidget {
-  const _Checkbox({required this.value, required this.onChanged});
+  const _Checkbox({required this.label, required this.value, required this.onChanged});
+
+  final String label;
 
   final bool value;
   final ValueChanged<bool> onChanged;
@@ -154,17 +167,25 @@ class _Checkbox extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = Look.of(context).colors;
+    final size = _onPhone ? 24.0 : 18.0;
     return Clickable(
       onTap: () => onChanged(!value),
+      checked: value,
+      label: label,
       builder: (context, hovered, focused) => Container(
-        width: 18,
-        height: 18,
-        decoration: BoxDecoration(
-          color: value ? colors.accent : null,
-          borderRadius: BorderRadius.circular(4),
-          border: Border.all(color: value || hovered || focused ? colors.ink : colors.detail),
+        width: math.max(size, _smallestTarget),
+        height: math.max(size, _smallestTarget),
+        alignment: Alignment.centerLeft,
+        child: Container(
+          width: size,
+          height: size,
+          decoration: BoxDecoration(
+            color: value ? colors.accent : null,
+            borderRadius: BorderRadius.circular(4),
+            border: Border.all(color: value || hovered || focused ? colors.ink : colors.detail),
+          ),
+          child: value ? CustomPaint(painter: _Tick(colors.onAccent)) : null,
         ),
-        child: value ? CustomPaint(painter: _Tick(colors.onAccent)) : null,
       ),
     );
   }
@@ -213,19 +234,23 @@ class _ScaleRow extends StatelessWidget {
         for (var step = field.low; step <= field.high; step++)
           Clickable(
             onTap: () => onChanged(step == value ? null : step),
+            selected: step == value,
+            label: '${field.label}: $step',
             builder: (context, hovered, focused) => Container(
-              width: 30,
-              height: 26,
+              width: math.max(30, _smallestTarget),
+              height: math.max(26, _smallestTarget),
               alignment: Alignment.center,
               decoration: BoxDecoration(
                 color: step == value ? look.colors.accent : (hovered ? look.colors.rule : null),
                 borderRadius: BorderRadius.circular(look.corners.field),
                 border: Border.all(color: focused ? look.colors.ink : look.colors.rule),
               ),
-              child: Text(
-                '$step',
-                style: JournalType.of(context).figureSmall
-                    .copyWith(color: step == value ? look.colors.onAccent : look.colors.detail),
+              child: ExcludeSemantics(
+                child: Text(
+                  '$step',
+                  style: JournalType.of(context).figureSmall
+                      .copyWith(color: step == value ? look.colors.onAccent : look.colors.detail),
+                ),
               ),
             ),
           ),

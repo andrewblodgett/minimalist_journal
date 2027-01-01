@@ -53,7 +53,7 @@ void dragColumnEdge(
   // the pane's left side, as far.
   final width = math.min(2 * edge + paneLeft - pane.size.width, edge);
   final perCharacter = columnPixels(body, 1);
-  final (least, most) = ranges['column_width']!;
+  final (min: least, max: most) = columnWidthRange;
   final characters = ((width - 2 * contentMargin) / perCharacter)
       .round()
       .clamp(least, most)

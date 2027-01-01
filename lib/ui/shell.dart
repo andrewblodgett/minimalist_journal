@@ -63,6 +63,8 @@ class RelatedFilter extends ListFilter {
 enum Sheet { commands, quickOpen, themes, goToDate, cheatSheet, confirmDelete, unsaved }
 
 class Shell extends ChangeNotifier {
+  Shell({this._sidebarPinned = false});
+
   JournalPage get page => _page;
   JournalPage _page = JournalPage.write;
 
@@ -74,7 +76,7 @@ class Shell extends ChangeNotifier {
   /// pointer is at the window's left edge or over the sidebar, or the
   /// keyboard is in it.
   bool get sidebarPinned => _sidebarPinned;
-  bool _sidebarPinned = false;
+  bool _sidebarPinned;
 
   bool get sidebarPeeking => _sidebarPeeking;
   bool _sidebarPeeking = false;

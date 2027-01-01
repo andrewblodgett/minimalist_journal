@@ -38,7 +38,7 @@ Future<void> _startComputer(String bundledPrompts) async {
   final app = AppState(
     journal: journal,
     editor: EditorSession(journal, words: words),
-    shell: Shell(),
+    shell: Shell(sidebarPinned: journal.config.sidebarPinned),
     window: AppWindow(),
     desktop: DesktopThemeWatcher.standard(),
     meaning: MeaningSearch(journal, modelFolder: MeaningSearch.bundledFolder()),

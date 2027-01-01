@@ -37,7 +37,15 @@ class TextSection extends StatelessWidget {
     final journal = app.journal;
     final settings = journal.settings;
     void change(Settings changed) => journal.changeSettings(changed);
-    Widget fonts(FontRole role, String chosen, ValueChanged<String> onChoose) => Choices<String>(
+    Widget fonts(
+      String label,
+      String note,
+      FontRole role,
+      String chosen,
+      ValueChanged<String> onChoose,
+    ) => DropdownRow<String>(
+      label: label,
+      note: note,
       options: [
         for (final family in [...fontChoices[role]!, ...app.userFonts]) (family, family),
       ],
@@ -49,25 +57,19 @@ class TextSection extends StatelessWidget {
     return SettingSection(
       SettingsSection.text.title,
       children: [
-        SettingRow(
-          label: 'Writing',
-          note: 'Entries, their dates, and page headings.',
-          below: true,
-          child: fonts(
-            FontRole.text,
-            settings.textFont,
-            (family) => change(settings.copyWith(textFont: family)),
-          ),
+        fonts(
+          'Writing',
+          'Entries, their dates, and page headings.',
+          FontRole.text,
+          settings.textFont,
+          (family) => change(settings.copyWith(textFont: family)),
         ),
-        SettingRow(
-          label: 'Figures',
-          note: 'Numbers that line up in columns: counts, times, keys.',
-          below: true,
-          child: fonts(
-            FontRole.figures,
-            settings.figuresFont,
-            (family) => change(settings.copyWith(figuresFont: family)),
-          ),
+        fonts(
+          'Figures',
+          'Numbers that line up in columns: counts, times, keys.',
+          FontRole.figures,
+          settings.figuresFont,
+          (family) => change(settings.copyWith(figuresFont: family)),
         ),
         SettingRow(
           label: 'Text size',
@@ -75,8 +77,8 @@ class TextSection extends StatelessWidget {
           child: Stepper(
             value: settings.textSize,
             step: 1,
-            min: ranges['text_size']!.$1,
-            max: ranges['text_size']!.$2,
+            min: textSizeRange.min,
+            max: textSizeRange.max,
             onChanged: (size) => change(settings.copyWith(textSize: size.round())),
           ),
         ),
@@ -85,8 +87,8 @@ class TextSection extends StatelessWidget {
           child: Stepper(
             value: settings.lineHeight,
             step: 0.05,
-            min: ranges['line_height']!.$1,
-            max: ranges['line_height']!.$2,
+            min: lineHeightRange.min,
+            max: lineHeightRange.max,
             format: (n) => n.toStringAsFixed(2),
             onChanged: (height) => change(settings.copyWith(lineHeight: height.toDouble())),
           ),
@@ -99,8 +101,8 @@ class TextSection extends StatelessWidget {
           child: Stepper(
             value: settings.columnWidth,
             step: 5,
-            min: ranges['column_width']!.$1,
-            max: ranges['column_width']!.$2,
+            min: columnWidthRange.min,
+            max: columnWidthRange.max,
             onChanged: (width) => change(settings.copyWith(columnWidth: width.round())),
           ),
         ),

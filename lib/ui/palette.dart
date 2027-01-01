@@ -620,15 +620,18 @@ class _Question extends StatelessWidget {
               Text(title, style: JournalType.of(context).lead.copyWith(color: look.colors.ink)),
               const SizedBox(height: 6),
               Text(detail, style: look.type.small),
-              const SizedBox(height: 16, width: double.infinity),
-              Wrap(
-                alignment: WrapAlignment.end,
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  Button(keep, onTap: onKeep),
-                  Button(lose, kind: ButtonKind.primary, onTap: onLose),
-                ],
+              const SizedBox(height: 16),
+              Align(
+                alignment: Alignment.centerRight,
+                child: Wrap(
+                  alignment: WrapAlignment.end,
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    Button(keep, onTap: onKeep),
+                    Button(lose, kind: ButtonKind.primary, onTap: onLose),
+                  ],
+                ),
               ),
             ],
           ),

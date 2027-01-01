@@ -223,6 +223,35 @@ class _WritePageState extends State<WritePage> with SingleTickerProviderStateMix
   );
 }
 
+/// Keeps the entries beside the page, or puts them away, for someone who has not
+/// found the window's edge or Ctrl+B. It fades while you type.
+class _SidebarButton extends StatelessWidget {
+  const _SidebarButton({required this.app});
+
+  final AppState app;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: Listenable.merge([app.editor, app.shell]),
+    builder: (context, _) {
+      final action = app.shell.sidebarPinned ? 'Hide the entries' : 'Keep the entries in view';
+      return AnimatedOpacity(
+        opacity: app.editor.typing ? 0 : 1,
+        duration: typingFade,
+        child: HoverTip(
+          message: '$action (Ctrl+B)',
+          child: IconButton(
+            CosmicIcon.menu,
+            tooltip: action,
+            color: Look.of(context).colors.detail,
+            onTap: app.toggleSidebarPin,
+          ),
+        ),
+      );
+    },
+  );
+}
+
 class _EditorPane extends StatefulWidget {
   const _EditorPane({super.key, required this.app, required this.paneLeft});
 
@@ -412,6 +441,7 @@ class _EditorPaneState extends State<_EditorPane> {
                   );
                 },
               ),
+              Positioned(top: 8, left: 8, child: _SidebarButton(app: app)),
               ListenableBuilder(
                 listenable: editor,
                 builder: (context, _) => editor.findOpen

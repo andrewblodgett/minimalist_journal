@@ -7,7 +7,7 @@ import 'package:flutter/widgets.dart';
 
 import '../core/fonts.dart';
 import 'app_state.dart';
-import 'numbers_page.dart';
+import 'numbers/numbers_page.dart';
 import 'palette.dart';
 import 'settings/settings_page.dart';
 import 'shell.dart';
