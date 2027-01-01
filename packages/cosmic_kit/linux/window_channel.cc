@@ -138,8 +138,8 @@ static void close_request_answered(GObject* object, GAsyncResult* result, gpoint
 }
 
 static gboolean on_delete(GtkWidget* widget, GdkEvent* event, gpointer data) {
-  WindowChannel* self = static_cast<WindowChannel*>(data);
-  if (self->may_close) return FALSE;
+  auto self = static_cast<WindowChannel*>(g_object_get_data(G_OBJECT(widget), kDataKey));
+  if (self == nullptr || self->may_close) return FALSE;
   fl_method_channel_invoke_method(self->channel, "closeRequested", nullptr, nullptr,
                                   close_request_answered, g_object_ref(self->window));
   // If the app hangs, the window must still close.
@@ -147,6 +147,10 @@ static gboolean on_delete(GtkWidget* widget, GdkEvent* event, gpointer data) {
     self->close_timeout = g_timeout_add_seconds(kCloseGraceSeconds, close_after_grace, self);
   }
   return TRUE;
+}
+
+void window_channel_watch_close(GtkWindow* window) {
+  g_signal_connect(window, "delete-event", G_CALLBACK(on_delete), nullptr);
 }
 
 // --- coming forward ---
@@ -311,7 +315,6 @@ void window_channel_attach(GtkWindow* window, FlBinaryMessenger* messenger) {
   g_signal_connect(window, "window-state-event", G_CALLBACK(on_state_changed), self);
   g_signal_connect(window, "size-allocate", G_CALLBACK(on_size_allocate), self);
   g_signal_connect(window, "map-event", G_CALLBACK(on_map), self);
-  g_signal_connect(window, "delete-event", G_CALLBACK(on_delete), self);
 
   g_object_set_data_full(G_OBJECT(window), kDataKey, self, window_channel_free);
 }

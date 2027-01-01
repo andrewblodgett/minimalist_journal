@@ -31,4 +31,9 @@
 // window is realized.
 void window_channel_attach(GtkWindow* window, FlBinaryMessenger* messenger);
 
+// Ask the app before the window is closed from outside. Call it before the Flutter
+// view is realized: the view then starts answering close requests as well, by
+// exiting at once, and the first to answer decides.
+void window_channel_watch_close(GtkWindow* window);
+
 #endif  // COSMIC_KIT_WINDOW_CHANNEL_H_

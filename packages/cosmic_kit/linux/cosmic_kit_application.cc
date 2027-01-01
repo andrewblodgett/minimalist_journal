@@ -1,5 +1,6 @@
 #include "include/cosmic_kit/cosmic_kit_application.h"
 
+#include "window_channel.h"
 #include "window_size.h"
 
 #ifdef GDK_WINDOWING_WAYLAND
@@ -81,6 +82,7 @@ static void on_activate(GApplication* application, gpointer data) {
   // Shown once Flutter has drawn something, so it never flashes empty. It is
   // realized now so that Flutter can start drawing.
   g_signal_connect(view, "first-frame", G_CALLBACK(show_window), window);
+  window_channel_watch_close(window);
   gtk_widget_realize(GTK_WIDGET(view));  // and the window with it
   keep_compositor_title_bar_off(window);
 
