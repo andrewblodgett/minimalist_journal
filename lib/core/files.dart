@@ -58,6 +58,13 @@ String blobSha(List<int> data) {
   return digest.toString();
 }
 
+/// The file name for a second version of the entry stored in [fileName], where
+/// [sha] is the blob SHA of that version.
+String conflictCopyName(String fileName, String sha) {
+  final stem = fileName.endsWith('.json') ? fileName.substring(0, fileName.length - 5) : fileName;
+  return '$stem.conflict-${sha.substring(0, 8)}.json';
+}
+
 bool sameBytes(List<int> a, List<int> b) {
   if (a.length != b.length) return false;
   for (var i = 0; i < a.length; i++) {

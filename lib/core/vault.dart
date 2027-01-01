@@ -6,6 +6,7 @@
 ///     settings.json       appearance settings (plaintext, not secret)
 ///     forms.sealed        your tracker form, encrypted with the forms key
 ///     entries/<id>.json   one sealed entry per file
+///     trash/              deleted entries, for a month; on this device only
 ///
 /// [Vault] can only write: sealing needs nothing but the public key, so new
 /// entries can be saved without unlocking. [UnlockedVault] holds the private
@@ -31,6 +32,7 @@ import 'package:crypto/crypto.dart' show sha256;
 import 'crypto.dart' as crypto;
 import 'entry.dart';
 import 'files.dart';
+import 'trash.dart';
 
 const headerFile = 'vault.json';
 const entriesDir = 'entries';
@@ -130,13 +132,6 @@ List<int> sealEntry(List<int> publicKey, Entry entry) {
       'ct': crypto.b64encode(sealed.ciphertext),
     }),
   );
-}
-
-/// The file name for a second version of the entry stored in [fileName], where
-/// [sha] is the blob SHA of that version.
-String conflictCopyName(String fileName, String sha) {
-  final stem = fileName.endsWith('.json') ? fileName.substring(0, fileName.length - 5) : fileName;
-  return '$stem.conflict-${sha.substring(0, 8)}.json';
 }
 
 Entry openEntry(crypto.PrivateKey key, List<int> data) {
@@ -266,9 +261,19 @@ class Vault {
     return blobSha(data);
   }
 
+  /// Move an entry to the trash (see trash.dart).
   void delete(String entryId) {
-    final file = File(pathFor(entryId));
-    if (file.existsSync()) file.deleteSync();
+    if (File(pathFor(entryId)).existsSync()) moveToTrash(root, '$entriesDir/$entryId.json');
+  }
+
+  /// Put an entry back from the trash. If an entry of the same id is here again,
+  /// both are kept.
+  void restore(File trashed) {
+    final name = trashed.uri.pathSegments.last;
+    final taken = File('$entriesPath/$name').existsSync();
+    final free = taken ? conflictCopyName(name, blobSha(trashed.readAsBytesSync())) : name;
+    Directory(entriesPath).createSync(recursive: true);
+    trashed.renameSync('$entriesPath/$free');
   }
 
   // --- unlocking ---
@@ -304,6 +309,9 @@ typedef _Known = ({_Stamp stamp, String sha, Entry entry});
 
 /// Entries decrypted in a background isolate, or the paths that failed.
 typedef _Opened = ({Map<String, Entry> entries, List<String> unreadable});
+
+/// An entry in the trash.
+typedef TrashedEntry = ({File file, Entry entry, DateTime deleted});
 
 class UnlockedVault extends Vault {
   UnlockedVault(super.root, super.header, List<int> seed, {this.cachePath})
@@ -399,6 +407,20 @@ class UnlockedVault extends Vault {
     if (!cacheIsCurrent) await _writeCache();
     entries.sort((a, b) => b.created.compareTo(a.created));
     return LoadResult(entries, opened.unreadable);
+  }
+
+  /// The entries in the trash that can be read, latest deleted first.
+  Future<List<TrashedEntry>> loadTrash() async {
+    final files = {
+      for (final file in trashedFiles(root))
+        if (file.path.endsWith('.json')) file.path: file,
+    };
+    final opened = await _openInBackground(files.keys.toList());
+    return [
+      for (final MapEntry(key: path, value: entry) in opened.entries.entries)
+        if (files[path]!.existsSync())
+          (file: files[path]!, entry: entry, deleted: files[path]!.lastModifiedSync()),
+    ]..sort((a, b) => b.deleted.compareTo(a.deleted));
   }
 
   Future<_Opened> _openInBackground(List<String> paths) async {

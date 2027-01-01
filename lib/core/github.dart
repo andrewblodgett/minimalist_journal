@@ -25,6 +25,9 @@ const tarballFromFiles = 20;
 
 const slowDown = 'GitHub asked this app to slow down. Sync will try again in a few minutes.';
 
+const notGitHub =
+    'Something other than GitHub answered. Does this network want you to sign in first?';
+
 /// Something to tell the person, in one sentence.
 class SyncError implements Exception {
   const SyncError(this.message);
@@ -59,20 +62,38 @@ class _Response {
   final List<int> body;
   final HttpHeaders headers;
 
-  Object? get json => body.isEmpty ? null : jsonDecode(utf8.decode(body));
-  Map<String, Object?> get object => json! as Map<String, Object?>;
+  /// The answer as a JSON object, which is how GitHub answers everything here.
+  Map<String, Object?> get object {
+    try {
+      if (jsonDecode(utf8.decode(body)) case final Map<String, Object?> record) return record;
+    } on FormatException {
+      // Not JSON at all: most likely a page that got in between.
+    }
+    throw const SyncError(notGitHub);
+  }
 }
 
 /// The few GitHub REST calls sync needs. Works with a fine-grained personal access
 /// token limited to the one repository, with Contents: read and write.
 class GitHubRemote {
-  GitHubRemote(this.repo, this._token, {this.branch = 'main', Uri? api})
-    : api = api ?? Uri.parse('https://api.github.com');
+  GitHubRemote(
+    this.repo,
+    this._token, {
+    this.branch = 'main',
+    Uri? api,
+    this.patience = const Duration(seconds: 60),
+  }) : api = api ?? Uri.parse('https://api.github.com');
 
   final String repo;
   final String branch;
   final Uri api;
   final String _token;
+
+  /// How long to wait for GitHub to say anything more before giving up on it.
+  final Duration patience;
+
+  /// Tells this repository and branch from any other.
+  String get name => '$repo@$branch';
 
   late final HttpClient _client = HttpClient()
     ..connectionTimeout = const Duration(seconds: 20)
@@ -99,11 +120,10 @@ class GitHubRemote {
         request.contentLength = body.length;
         request.add(body);
       }
-      final response = await request.close().timeout(const Duration(seconds: 60));
-      final bytes = await response.fold<BytesBuilder>(
-        BytesBuilder(copy: false),
-        (b, d) => b..add(d),
-      );
+      final response = await request.close().timeout(patience);
+      final bytes = await response
+          .timeout(patience)
+          .fold<BytesBuilder>(BytesBuilder(copy: false), (b, d) => b..add(d));
       return _Response(response.statusCode, bytes.takeBytes(), response.headers);
     } on SocketException {
       throw const Offline();
@@ -335,10 +355,9 @@ class GitHubRemote {
 bool _isRateLimit(_Response response) {
   if (response.headers.value('x-ratelimit-remaining') == '0') return true;
   try {
-    final body = response.json;
-    return body is Map && '${body['message']}'.toLowerCase().contains('rate limit');
-  } on FormatException {
-    return false;
+    return '${response.object['message']}'.toLowerCase().contains('rate limit');
+  } on SyncError {
+    return false; // it says nothing readable
   }
 }
 

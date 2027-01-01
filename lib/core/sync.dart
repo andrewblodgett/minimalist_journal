@@ -16,23 +16,50 @@
 ///    so a sync either lands completely or not at all; then it simply starts over.
 /// 5. Write downloads locally and record the new base in `.sync_state.json`.
 ///
+/// A repository can lose entries without anyone having meant it: a token stolen
+/// with a phone can delete files as well as add them. So entries deleted there go
+/// to the trash here (trash.dart), and when more than [fewDeletions] are missing
+/// at once, or the journal itself is, the sync stops and asks ([EntriesMissing]).
+///
 /// Being offline just means the next sync has more to do: there is no queue to lose.
 ///
 /// File writes here are synchronous and run on the app's main isolate, like the
 /// editor's saves, so a check-then-replace can never interleave with an autosave.
+/// Reading and hashing the whole journal is slow, so that runs in another isolate;
+/// each file is checked again before it is replaced.
 library;
 
 import 'dart:io';
+import 'dart:isolate';
 
 import 'files.dart';
 import 'github.dart';
 import 'sync_plan.dart';
 import 'sync_state.dart';
+import 'trash.dart';
 import 'vault.dart';
 
 /// Kept on this device only, never synced.
 const localConflictSuffix = '.local-conflict';
 const maxAttempts = 3;
+
+/// The most entries a sync deletes here without asking.
+const fewDeletions = 5;
+
+/// What to do with entries GitHub held at the last sync and no longer does.
+enum MissingEntries {
+  /// Delete a few; for more, throw [EntriesMissing].
+  askIfMany,
+  deleteHere,
+
+  /// Treat them as new here, which sends them again.
+  sendAgain,
+}
+
+/// Many entries are gone from GitHub. Nothing was changed on either side.
+class EntriesMissing extends SyncError {
+  const EntriesMissing(super.message);
+}
 
 class SyncReport {
   int uploaded = 0;
@@ -60,24 +87,40 @@ class SyncReport {
 
 /// Bring [root] and the remote branch into step. Retries if another device
 /// pushes at the same moment.
-Future<SyncReport> syncVault(String root, GitHubRemote remote, {String device = 'desktop'}) async {
+Future<SyncReport> syncVault(
+  String root,
+  GitHubRemote remote, {
+  String device = 'desktop',
+  MissingEntries missing = MissingEntries.askIfMany,
+}) async {
   for (var attempt = 0; attempt < maxAttempts; attempt++) {
     try {
-      return await _syncOnce(root, remote, device);
+      return await _syncOnce(root, remote, device, missing);
     } on RemoteMoved {
       continue;
+    } on PathNotFoundException {
+      continue; // an entry was deleted here while this sync was reading it
     }
   }
   throw const SyncError('Another device kept syncing at the same moment; try again shortly.');
 }
 
-Future<SyncReport> _syncOnce(String root, GitHubRemote remote, String device) async {
+Future<SyncReport> _syncOnce(
+  String root,
+  GitHubRemote remote,
+  String device,
+  MissingEntries missing,
+) async {
   final snapshot = await remote.snapshot();
-  final state = loadState(root);
-  final local = localFiles(root);
+  final base = {...loadState(root, remote.name).files};
+  if (missing == MissingEntries.sendAgain) {
+    base.removeWhere((path, _) => !snapshot.files.containsKey(path));
+  }
+  final local = await Isolate.run(() => localFiles(root));
   await _refuseADifferentJournal(root, remote, local, snapshot);
 
-  final plan = planSync(local, snapshot.files, state.files);
+  final plan = planSync(local, snapshot.files, base);
+  if (missing == MissingEntries.askIfMany) _refuseToLoseMany(plan, snapshot, remote);
   final report = SyncReport();
   List<int> read(String path) => File('$root/$path').readAsBytesSync();
 
@@ -130,7 +173,7 @@ Future<SyncReport> _syncOnce(String root, GitHubRemote remote, String device) as
   for (final path in plan.deleteLocal) {
     final target = File('$root/$path');
     if (target.existsSync() && blobSha(target.readAsBytesSync()) == local[path]) {
-      target.deleteSync();
+      moveToTrash(root, path);
       report.deletedHere++;
     }
   }
@@ -138,6 +181,7 @@ Future<SyncReport> _syncOnce(String root, GitHubRemote remote, String device) as
   saveState(
     root,
     SyncState(
+      remote: remote.name,
       commit: head,
       files: {for (final MapEntry(:key, :value) in agreed.entries) key: ?value},
     ),
@@ -153,6 +197,16 @@ bool _writeIfUnchanged(String root, String path, String? expected, List<int> dat
   if (current != expected) return false;
   writeAtomic(target.path, data);
   return true;
+}
+
+void _refuseToLoseMany(SyncPlan plan, Snapshot snapshot, GitHubRemote remote) {
+  final count = plan.deleteLocal.length;
+  final journalIsGone = !snapshot.files.containsKey(headerFile);
+  if (count <= (journalIsGone ? 0 : fewDeletions)) return;
+  throw EntriesMissing(
+    '${count == 1 ? 'An entry is' : '$count entries are'} missing from ${remote.repo} since the '
+    'last sync. Nothing was deleted here: Settings, Sync asks what to do.',
+  );
 }
 
 /// Two journals must never be mixed in one repository: compare public keys.

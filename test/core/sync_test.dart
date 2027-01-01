@@ -84,6 +84,14 @@ void main() {
       });
     }
 
+    test('a file the app needs is never deleted, only copied back', () {
+      for (final path in ['vault.json', 'settings.json', 'forms.sealed']) {
+        expect(planSync({path: 'a'}, {}, {path: 'a'}).upload, [path]);
+        expect(planSync({}, {path: 'a'}, {path: 'a'}).download, [path]);
+      }
+      expect(planSync({'prompts.txt': 'a'}, {}, {'prompts.txt': 'a'}).deleteLocal, ['prompts.txt']);
+    });
+
     test('settings edited on both sides keep the remote version', () {
       final plan = planSync({'settings.json': 'b'}, {'settings.json': 'c'}, {'settings.json': 'a'});
       expect(plan.keepRemote, ['settings.json']);
@@ -116,6 +124,21 @@ void main() {
     }
 
     Future<SyncReport> sync(String root) => syncVault(root, remote());
+
+    Future<UnlockedVault> journalWith(String root, int count) async {
+      final vault = await _create(root);
+      for (var n = 0; n < count; n++) {
+        vault.save(Entry.create(body: 'entry $n'));
+      }
+      return vault;
+    }
+
+    /// As someone with a stolen token could, or a mistake on the website.
+    Future<void> deleteOnGitHub(Iterable<String> paths) async {
+      final direct = remote();
+      final head = (await direct.snapshot()).head;
+      await direct.commit(head, {for (final path in paths) path: null}, 'Delete');
+    }
 
     test('the first sync sends everything as one commit', () async {
       final root = '$folder/desktop';
@@ -167,6 +190,96 @@ void main() {
       expect(report.deletedHere, 1);
       expect(vaultA.load(keep.id).body, 'kept, and edited on b');
       expect(File(vaultA.pathFor(drop.id)).existsSync(), isFalse);
+    });
+
+    test('an entry deleted elsewhere goes to the trash here', () async {
+      final a = '$folder/a', b = '$folder/b';
+      final vaultA = await _create(a);
+      final entry = Entry.create(body: 'deleted on b');
+      vaultA.save(entry);
+      await sync(a);
+      await sync(b);
+      (await _unlock(b)).delete(entry.id);
+      await sync(b);
+      await sync(a);
+
+      expect(vaultA.entryPaths(), isEmpty);
+      expect((await vaultA.loadTrash()).single.entry.body, 'deleted on b');
+      expect(github.files().keys.where((path) => path.contains('trash')), isEmpty);
+    });
+
+    group('when GitHub lost entries', () {
+      test('moving to a new, empty repository sends everything there', () async {
+        final root = '$folder/desktop';
+        final vault = await journalWith(root, 3);
+        await sync(root);
+        final other = await FakeGitHub.start('me/another-vault');
+        addTearDown(other.close);
+        final newRemote = other.remote();
+        remotes.add(newRemote);
+
+        await syncVault(root, newRemote);
+
+        expect(vault.entryPaths(), hasLength(3));
+        expect(other.files().keys.where(isEntryPath), hasLength(3));
+      });
+
+      test('a branch that does not exist yet gets everything', () async {
+        final root = '$folder/desktop';
+        final vault = await journalWith(root, 3);
+        await sync(root);
+        final branch = GitHubRemote(github.repo, github.token, branch: 'other', api: github.api);
+        remotes.add(branch);
+
+        await syncVault(root, branch);
+
+        expect(vault.entryPaths(), hasLength(3));
+        expect(github.files('other').keys.where(isEntryPath), hasLength(3));
+      });
+
+      test('a journal that is gone altogether stops the sync, however small', () async {
+        final root = '$folder/desktop';
+        final vault = await journalWith(root, 1);
+        await sync(root);
+        await deleteOnGitHub(github.files().keys.toList());
+
+        await expectLater(sync(root), throwsA(isA<EntriesMissing>()));
+        expect(Vault.exists(root), isTrue);
+        expect(vault.entryPaths(), hasLength(1));
+      });
+
+      for (final (choice, left) in [
+        (MissingEntries.sendAgain, fewDeletions + 2),
+        (MissingEntries.deleteHere, 1),
+      ]) {
+        test('many missing at once wait for an answer: ${choice.name}', () async {
+          final root = '$folder/desktop';
+          final vault = await journalWith(root, fewDeletions + 2);
+          await sync(root);
+          await deleteOnGitHub(github.files().keys.where(isEntryPath).skip(1).toList());
+
+          await expectLater(sync(root), throwsA(isA<EntriesMissing>()));
+          expect(vault.entryPaths(), hasLength(fewDeletions + 2));
+
+          await syncVault(root, remote(), missing: choice);
+          expect(vault.entryPaths(), hasLength(left));
+          expect(github.files().keys.where(isEntryPath), hasLength(left));
+          expect((await sync(root)).summary(), 'already up to date');
+        });
+      }
+
+      test('a base saved before repositories were recorded still counts', () async {
+        final root = '$folder/desktop';
+        final vault = await journalWith(root, 2);
+        await sync(root);
+        final state = File('$root/$stateFile');
+        final record = jsonDecode(state.readAsStringSync()) as Map<String, Object?>;
+        state.writeAsStringSync(jsonEncode(record..remove('remote')));
+        final gone = vault.entryPaths().first.split('/').last;
+        await deleteOnGitHub(['entries/$gone']);
+
+        expect((await sync(root)).deletedHere, 1);
+      });
     });
 
     test('an entry edited on two devices keeps both versions', () async {
@@ -273,6 +386,40 @@ void main() {
 
       await expectLater(syncVault(root, unreachable), throwsA(isA<Offline>()));
       expect(File('$root/$stateFile').existsSync(), isFalse);
+    });
+
+    test('an answer that stops halfway is given up on', () async {
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(() => server.close(force: true));
+      server.listen((request) async {
+        request.response
+          ..contentLength = 1000
+          ..write('{"object"');
+        await request.response.flush(); // and nothing after it
+      });
+      final stalling = GitHubRemote(
+        github.repo,
+        github.token,
+        api: Uri.parse('http://127.0.0.1:${server.port}'),
+        patience: const Duration(milliseconds: 200),
+      );
+      remotes.add(stalling);
+
+      await expectLater(stalling.snapshot(), throwsA(isA<Offline>()));
+    });
+
+    test("a network's sign-in page is not mistaken for GitHub", () async {
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(() => server.close(force: true));
+      server.listen((request) => (request.response..write('<html>Sign in</html>')).close());
+      final portal = GitHubRemote(
+        github.repo,
+        github.token,
+        api: Uri.parse('http://127.0.0.1:${server.port}'),
+      );
+      remotes.add(portal);
+
+      await expectLater(portal.snapshot(), _syncError('sign in'));
     });
 
     test('a bad token and a public repository are explained', () async {

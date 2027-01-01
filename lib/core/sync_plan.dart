@@ -2,12 +2,18 @@
 /// tested exhaustively.
 library;
 
+import 'files.dart';
 import 'forms.dart';
 import 'prompts.dart';
 import 'settings.dart';
 import 'vault.dart';
 
 const syncedFiles = [headerFile, settingsFile, promptsFile, formsFile];
+
+/// Files the app writes and never deletes. One that is missing was lost rather
+/// than deleted, so it is copied back. (`prompts.txt` is yours: deleting it is how
+/// you go back to the prompts that come with the app.)
+const essentialFiles = {headerFile, settingsFile, formsFile};
 
 bool isEntryPath(String path) {
   final parts = path.split('/');
@@ -40,6 +46,7 @@ class SyncPlan {
 ///
 /// - L equals R: already in step.
 /// - Only one side differs from B: that side's version (or deletion) wins.
+/// - One of the [essentialFiles] is never deleted: the side that lost it gets it back.
 /// - Both changed and one side deleted the file: the edit wins over the deletion.
 /// - Both edited an entry: both versions are kept as separate entries.
 /// - Both edited another file: GitHub's version wins, and this device's version
@@ -54,7 +61,9 @@ SyncPlan planSync(
   for (final path in paths) {
     final mine = local[path], theirs = remote[path], before = base[path];
     if (mine == theirs) continue;
-    if (mine == before) {
+    if (essentialFiles.contains(path) && (mine == null || theirs == null)) {
+      (mine == null ? plan.download : plan.upload).add(path);
+    } else if (mine == before) {
       (theirs == null ? plan.deleteLocal : plan.download).add(path);
     } else if (theirs == before) {
       (mine == null ? plan.deleteRemote : plan.upload).add(path);

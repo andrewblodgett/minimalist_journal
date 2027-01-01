@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:journal/core/crypto.dart' as crypto;
 import 'package:journal/core/entry.dart';
 import 'package:journal/core/moment.dart';
+import 'package:journal/core/trash.dart';
 import 'package:journal/core/vault.dart';
 
 /// Small Argon2id parameters keep tests quick; the format is the same.
@@ -175,5 +176,70 @@ void main() {
     final third = Vault.open(root).unlockWithSeed(unlocked.seed)..cachePath = '$root.cache';
     expect((await third.loadAll()).entries.single.body, 'a secret about the lighthouse');
     expect(File('$root.cache').lengthSync(), cache.length);
+  });
+
+  group('the trash', () {
+    late String root;
+    late UnlockedVault vault;
+
+    setUp(() async {
+      root = Directory.systemTemp.createTempSync('trash-test-').path;
+      vault = await Vault.create(root, 'a passphrase', kdf: _quickKdf);
+    });
+    tearDown(() => Directory(root).deleteSync(recursive: true));
+
+    test('keeps a deleted entry, sealed, until it is put back', () async {
+      final entry = Entry.create(body: 'deleted by mistake');
+      vault
+        ..save(entry)
+        ..delete(entry.id);
+      expect((await vault.loadAll()).entries, isEmpty);
+
+      final trashed = (await vault.loadTrash()).single;
+      expect(trashed.entry.body, 'deleted by mistake');
+      expect(trashed.file.readAsStringSync(), isNot(contains('mistake')));
+
+      vault.restore(trashed.file);
+      expect((await vault.loadAll()).entries.single.id, entry.id);
+      expect(await vault.loadTrash(), isEmpty);
+    });
+
+    test('keeps both versions of an entry that came back before it was restored', () async {
+      final entry = Entry.create(body: 'the first version');
+      vault
+        ..save(entry)
+        ..delete(entry.id)
+        ..save(entry.edited('the second version'))
+        ..restore((await vault.loadTrash()).single.file);
+      expect((await vault.loadAll()).entries.map((e) => e.body).toSet(), {
+        'the first version',
+        'the second version',
+      });
+    });
+
+    test('keeps every version deleted under one id', () async {
+      final entry = Entry.create(body: 'one');
+      vault
+        ..save(entry)
+        ..delete(entry.id)
+        ..save(entry.edited('two'))
+        ..delete(entry.id);
+      expect((await vault.loadTrash()).map((trashed) => trashed.entry.body).toSet(), {
+        'one',
+        'two',
+      });
+    });
+
+    test('lets go of an entry after a month', () {
+      final entry = Entry.create(body: 'x');
+      vault
+        ..save(entry)
+        ..delete(entry.id);
+      final now = DateTime.now();
+      emptyOldTrash(root, now: now.add(keptInTrash - const Duration(hours: 1)));
+      expect(trashedFiles(root), hasLength(1));
+      emptyOldTrash(root, now: now.add(keptInTrash + const Duration(hours: 1)));
+      expect(trashedFiles(root), isEmpty);
+    });
   });
 }

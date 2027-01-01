@@ -17,10 +17,11 @@ import 'package:journal/core/files.dart';
 import 'package:journal/core/github.dart';
 
 class FakeGitHub {
-  FakeGitHub._(this._api, this._downloads);
+  FakeGitHub._(this.repo, this._api, this._downloads);
 
-  static Future<FakeGitHub> start() async {
+  static Future<FakeGitHub> start([String repo = 'me/journal-vault']) async {
     final fake = FakeGitHub._(
+      repo,
       await HttpServer.bind(InternetAddress.loopbackIPv4, 0),
       await HttpServer.bind(InternetAddress.loopbackIPv4, 0),
     );
@@ -32,7 +33,7 @@ class FakeGitHub {
   final HttpServer _api;
   final HttpServer _downloads;
 
-  final repo = 'me/journal-vault';
+  final String repo;
   final token = 'test-token';
   bool private = true;
 
