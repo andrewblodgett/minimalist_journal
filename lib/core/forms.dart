@@ -39,6 +39,7 @@ class TrackerField {
     required this.kind,
     this.low = 1,
     this.high = 5,
+    this.meaning = '',
     this.unit = '',
     this.options = const [],
     this.archived = false,
@@ -55,6 +56,10 @@ class TrackerField {
   final int low;
   final int high;
 
+  /// What the numbers of a scale stand for, such as "3 = an ordinary day", shown
+  /// beside it so that they mean the same every day.
+  final String meaning;
+
   /// Shown after a number, such as "hours" or "km".
   final String unit;
 
@@ -69,6 +74,7 @@ class TrackerField {
     FieldKind? kind,
     int? low,
     int? high,
+    String? meaning,
     String? unit,
     List<String>? options,
     bool? archived,
@@ -78,6 +84,7 @@ class TrackerField {
     kind: kind ?? this.kind,
     low: low ?? this.low,
     high: high ?? this.high,
+    meaning: meaning ?? this.meaning,
     unit: unit ?? this.unit,
     options: options ?? this.options,
     archived: archived ?? this.archived,
@@ -97,7 +104,11 @@ class TrackerField {
     'id': id,
     'label': label,
     'kind': kind.name,
-    if (kind == FieldKind.scale) ...{'low': low, 'high': high},
+    if (kind == FieldKind.scale) ...{
+      'low': low,
+      'high': high,
+      if (meaning.isNotEmpty) 'meaning': meaning,
+    },
     if (kind == FieldKind.number && unit.isNotEmpty) 'unit': unit,
     if (kind == FieldKind.choice) 'options': options,
     if (archived) 'archived': true,
@@ -115,6 +126,7 @@ class TrackerField {
       kind: kind,
       low: low is int ? low : 1,
       high: high is int && high > (low is int ? low : 1) ? high : 5,
+      meaning: json['meaning'] is String ? json['meaning']! as String : '',
       unit: json['unit'] is String ? json['unit']! as String : '',
       options: options is List ? options.whereType<String>().toList() : const [],
       archived: json['archived'] == true,

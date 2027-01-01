@@ -7,6 +7,7 @@ import 'dart:math' as math;
 
 import 'package:cosmic_kit/cosmic_kit.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart' show EditableText;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:journal/core/config.dart';
 import 'package:journal/core/entry.dart';
@@ -15,6 +16,7 @@ import 'package:journal/core/moment.dart';
 import 'package:journal/core/relations.dart';
 import 'package:journal/ui/app_state.dart';
 import 'package:journal/ui/auto_lock.dart';
+import 'package:journal/ui/journal.dart';
 import 'package:journal/ui/keys.dart';
 import 'package:journal/ui/numbers/relations.dart';
 import 'package:journal/ui/shell.dart';
@@ -270,6 +272,26 @@ void main() {
     await tester.runAsync(app.placeNamer.load);
     await tester.pump();
     expect(find.text('Boulder, CO · home'), findsOneWidget);
+  });
+
+  testWidgets('what a scale means is written in Settings and shown in an entry', (tester) async {
+    final app = await showApp(tester, form: const TrackerForm([_mood]));
+    await unlock(tester, app);
+    app.shell.showSettings(SettingsSection.trackers);
+    await tester.pump();
+    final meaning = find.byWidgetPredicate(
+      (widget) => widget is BoxedField && (widget.hint ?? '').startsWith('What the numbers mean'),
+    );
+    await tester.enterText(
+      find.descendant(of: meaning, matching: find.byType(EditableText)),
+      '3 = an ordinary day ',
+    );
+    await tester.pump(formSaveDelay);
+    expect(app.journal.form.fields.single.meaning, '3 = an ordinary day');
+
+    app.showPage(JournalPage.write);
+    await tester.pump();
+    expect(find.text('3 = an ordinary day'), findsOneWidget);
   });
 
   testWidgets('trackers that move together are listed on Numbers', (tester) async {

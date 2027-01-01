@@ -159,7 +159,9 @@ what is kept.
 Settings → Trackers lets you add your own questions to the bottom of each new
 entry: a checkbox, a scale, a number with a unit, a short answer, or a choice.
 Renaming a question keeps its history, and archiving one hides it from new entries
-without touching old ones. The phone shows them too.
+without touching old ones. A scale can say what its numbers mean ("1 = awful, 3 = an
+ordinary day, 5 = great"), which is shown beside it in every entry so that a 3 stays a
+3 over the months. The phone shows them too.
 
 ## Numbers
 

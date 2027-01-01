@@ -136,12 +136,14 @@ class _FieldEditor extends StatefulWidget {
 
 class _FieldEditorState extends State<_FieldEditor> {
   late final _label = TextEditingController(text: widget.field.label);
+  late final _meaning = TextEditingController(text: widget.field.meaning);
   late final _unit = TextEditingController(text: widget.field.unit);
   late final _options = TextEditingController(text: widget.field.options.join(', '));
 
   @override
   void dispose() {
     _label.dispose();
+    _meaning.dispose();
     _unit.dispose();
     _options.dispose();
     super.dispose();
@@ -211,6 +213,12 @@ class _FieldEditorState extends State<_FieldEditor> {
             onChanged: (n) => _change(field.copyWith(high: n.round())),
           ),
         ],
+      ),
+      const SizedBox(height: 6),
+      BoxedField(
+        controller: _meaning,
+        hint: 'What the numbers mean: 1 = awful, 3 = ordinary, 5 = great',
+        onChanged: (text) => _change(field.copyWith(meaning: text.trim())),
       ),
     ],
     FieldKind.number => [

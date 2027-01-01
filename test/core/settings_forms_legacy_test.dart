@@ -66,7 +66,10 @@ void main() {
     final key = formsKeyFromSeed(seed);
     final form = TrackerForm([
       TrackerField.create('Took meds', FieldKind.checkbox),
-      TrackerField.create('Mood', FieldKind.scale).copyWith(low: 1, high: 7),
+      TrackerField.create(
+        'Mood',
+        FieldKind.scale,
+      ).copyWith(low: 1, high: 7, meaning: '4 = ordinary'),
       TrackerField.create('Slept', FieldKind.number).copyWith(unit: 'hours'),
       TrackerField.create('Weather', FieldKind.choice).copyWith(options: ['sun', 'rain']),
       TrackerField.create('Old question', FieldKind.text).copyWith(archived: true),
@@ -79,7 +82,8 @@ void main() {
       final loaded = loadForm(root, key);
       expect(loaded.fields.map((f) => f.label), form.fields.map((f) => f.label));
       expect(loaded.active.length, 4);
-      expect(loaded.fields[1].high, 7);
+      expect((loaded.fields[1].high, loaded.fields[1].meaning), (7, '4 = ordinary'));
+      expect(loaded.fields[2].meaning, isEmpty);
       expect(
         () => loadForm(root, formsKeyFromSeed(crypto.generateSeed())),
         throwsA(isA<crypto.DecryptionError>()),
