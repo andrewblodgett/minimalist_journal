@@ -49,7 +49,7 @@ class EditMenu extends StatelessWidget {
 
 /// One choice in a [MenuPanel]. With no [onTap] it is a note, shown faintly.
 class MenuItem {
-  const MenuItem(this.label, this.onTap, {this.detail, this.checked});
+  const MenuItem(this.label, this.onTap, {this.detail, this.checked, this.style});
 
   final String label;
   final VoidCallback? onTap;
@@ -60,8 +60,11 @@ class MenuItem {
   /// Whether it is the choice made, for one of several to choose from.
   final bool? checked;
 
+  /// The label's own look, to show what it does (a font in that font).
+  final TextStyle? style;
+
   MenuItem withAction(VoidCallback? onTap) =>
-      MenuItem(label, onTap, detail: detail, checked: checked);
+      MenuItem(label, onTap, detail: detail, checked: checked, style: style);
 }
 
 /// Choices in a bordered panel. A rule divides the groups. [highlighted] is the choice the
@@ -90,6 +93,7 @@ class MenuPanel extends StatelessWidget {
           Clickable(
             onTap: item.onTap,
             canFocus: false,
+            selected: item.checked,
             builder: (context, hovered, focused) =>
                 _MenuRow(item: item, look: look, lit: lit || hovered),
           ),
@@ -155,7 +159,7 @@ class _MenuRow extends StatelessWidget {
               item.label,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: look.type.text.copyWith(color: ink),
+              style: look.type.text.merge(item.style).copyWith(color: ink),
             ),
           ),
           if (item.detail case final detail?)

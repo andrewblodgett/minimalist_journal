@@ -61,7 +61,8 @@ class ClickDetector extends StatelessWidget {
 }
 
 /// Gives [builder] whether the pointer is over it or it has keyboard focus,
-/// and runs [onTap] on a click, Enter or Space.
+/// and runs [onTap] on a click, Enter or Space. To a screen reader it is a button,
+/// named by the words in it or by [label].
 class Clickable extends StatefulWidget {
   const Clickable({
     super.key,
@@ -72,6 +73,10 @@ class Clickable extends StatefulWidget {
     this.onDoubleTap,
     this.onSecondaryTap,
     this.canFocus = true,
+    this.label,
+    this.selected,
+    this.toggled,
+    this.checked,
   });
 
   final VoidCallback? onTap;
@@ -89,6 +94,18 @@ class Clickable extends StatefulWidget {
   final VoidCallback? onMiddleClick;
   final Widget Function(BuildContext context, bool hovered, bool focused) builder;
   final String? tooltip;
+
+  /// What a screen reader calls it, where it has no words of its own.
+  final String? label;
+
+  /// For a screen reader: whether it is the one chosen of several.
+  final bool? selected;
+
+  /// For a screen reader: a switch, and whether it is on.
+  final bool? toggled;
+
+  /// For a screen reader: a checkbox, and whether it is ticked.
+  final bool? checked;
 
   @override
   State<Clickable> createState() => _ClickableState();
@@ -125,24 +142,33 @@ class _ClickableState extends State<Clickable> {
   @override
   Widget build(BuildContext context) {
     final enabled = widget.onTap != null;
-    Widget result = FocusableActionDetector(
-      enabled: enabled,
-      focusNode: widget.canFocus ? null : (_neverFocused ??= _makeNeverFocused()),
-      mouseCursor: enabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
-      onShowHoverHighlight: (on) => setState(() => _hovered = on),
-      onShowFocusHighlight: (on) => setState(() => _focused = on),
-      actions: {
-        ActivateIntent: CallbackAction<ActivateIntent>(onInvoke: (_) => widget.onTap?.call()),
-      },
-      child: ClickDetector(
-        onTap: enabled ? _tap : null,
-        onMiddleClick: widget.onMiddleClick,
-        onSecondaryTap: widget.onSecondaryTap,
-        child: widget.builder(context, _hovered && enabled, _focused),
+    return Semantics(
+      container: true,
+      button: widget.toggled == null && widget.checked == null,
+      // The choice made may do nothing when clicked, but is not out of use.
+      enabled: enabled || (widget.selected ?? false),
+      selected: widget.selected,
+      toggled: widget.toggled,
+      checked: widget.checked,
+      label: widget.label,
+      tooltip: widget.tooltip,
+      onTap: widget.onTap,
+      child: FocusableActionDetector(
+        enabled: enabled,
+        focusNode: widget.canFocus ? null : (_neverFocused ??= _makeNeverFocused()),
+        mouseCursor: enabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
+        onShowHoverHighlight: (on) => setState(() => _hovered = on),
+        onShowFocusHighlight: (on) => setState(() => _focused = on),
+        actions: {
+          ActivateIntent: CallbackAction<ActivateIntent>(onInvoke: (_) => widget.onTap?.call()),
+        },
+        child: ClickDetector(
+          onTap: enabled ? _tap : null,
+          onMiddleClick: widget.onMiddleClick,
+          onSecondaryTap: widget.onSecondaryTap,
+          child: widget.builder(context, _hovered && enabled, _focused),
+        ),
       ),
     );
-    final tip = widget.tooltip;
-    if (tip != null) result = Semantics(tooltip: tip, child: result);
-    return result;
   }
 }

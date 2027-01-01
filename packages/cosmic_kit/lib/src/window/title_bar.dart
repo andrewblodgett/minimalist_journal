@@ -148,6 +148,7 @@ class BarTab extends StatelessWidget {
     final titleBarStyle = TitleBarStyle.maybeOf(context)?.control;
     return Clickable(
       onTap: enabled ? onTap : null,
+      selected: selected && enabled,
       builder: (context, hovered, focused) {
         final showing = selected && enabled;
         final pointedAt = titleBarStyle != null && (hovered || focused);

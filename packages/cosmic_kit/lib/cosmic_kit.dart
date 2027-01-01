@@ -14,6 +14,7 @@ export 'src/look/type_scale.dart';
 export 'src/widgets/buttons.dart';
 export 'src/widgets/choices.dart';
 export 'src/widgets/clickable.dart';
+export 'src/widgets/dropdown.dart';
 export 'src/widgets/fields.dart';
 export 'src/widgets/menu.dart';
 export 'src/widgets/over.dart';

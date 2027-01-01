@@ -55,6 +55,7 @@ class Choices<T> extends StatelessWidget {
     final own = styleOf?.call(value);
     return Clickable(
       onTap: isChosen ? onClear : () => onChoose(value),
+      selected: isChosen,
       builder: (context, hovered, focused) => Container(
         constraints: BoxConstraints(minHeight: look.controlHeight),
         padding: const EdgeInsets.symmetric(horizontal: 9),
@@ -98,6 +99,7 @@ class Toggle extends StatelessWidget {
     final radius = look.corners.button.clamp(0.0, _height / 2);
     return Clickable(
       onTap: onChanged == null ? null : () => onChanged!(!value),
+      toggled: value,
       builder: (context, hovered, focused) => Row(
         mainAxisSize: MainAxisSize.min,
         children: [

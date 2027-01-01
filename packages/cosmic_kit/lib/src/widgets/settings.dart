@@ -8,6 +8,7 @@ import '../look/look.dart';
 import '../look/look_settings.dart';
 import '../look/named_themes.dart';
 import 'choices.dart';
+import 'dropdown.dart';
 import 'surfaces.dart';
 import 'text.dart';
 
@@ -128,7 +129,7 @@ class LookSection extends StatelessWidget {
         onChoose: (opacity) => onChanged(settings.copyWith(glassOpacity: opacity)),
         note: 'How much of the theme’s color covers the desktop.',
       ),
-    ChoiceRow<String>(
+    DropdownRow<String>(
       label: 'Interface font',
       options: [
         for (final font in [...fonts, systemFont]) (font, font),
@@ -158,7 +159,7 @@ class LookSection extends StatelessWidget {
     String chosen,
     LookSettings Function(String theme) change, {
     required bool Function(NamedTheme) where,
-  }) => ChoiceRow<String>(
+  }) => DropdownRow<String>(
     label: label,
     options: [
       for (final theme in namedThemes.values)
@@ -308,6 +309,35 @@ class ChoiceRow<T> extends StatelessWidget {
   );
 }
 
+/// A setting chosen from many (see [Dropdown]).
+class DropdownRow<T> extends StatelessWidget {
+  const DropdownRow({
+    super.key,
+    required this.label,
+    required this.options,
+    required this.chosen,
+    required this.onChoose,
+    this.note,
+    this.styleOf,
+  });
+
+  final String label;
+  final List<(T, String)> options;
+  final T chosen;
+  final void Function(T) onChoose;
+  final String? note;
+
+  /// Each option's own look, to show what it does (a font in that font).
+  final TextStyle Function(T)? styleOf;
+
+  @override
+  Widget build(BuildContext context) => SettingRow(
+    label: label,
+    note: note,
+    child: Dropdown<T>(options: options, chosen: chosen, onChoose: onChoose, styleOf: styleOf),
+  );
+}
+
 /// A setting that is on or off.
 class ToggleRow extends StatelessWidget {
   const ToggleRow({
@@ -326,10 +356,13 @@ class ToggleRow extends StatelessWidget {
   final String? note;
 
   @override
-  Widget build(BuildContext context) => SettingRow(
-    label: label,
-    note: note,
-    child: Toggle(value: value, onChanged: onChanged),
+  Widget build(BuildContext context) => MergeSemantics(
+    // So that a screen reader names the switch.
+    child: SettingRow(
+      label: label,
+      note: note,
+      child: Toggle(value: value, onChanged: onChanged),
+    ),
   );
 }
 

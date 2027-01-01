@@ -110,7 +110,7 @@ class IconButton extends StatelessWidget {
     final look = Look.of(context);
     return Clickable(
       onTap: onTap,
-      tooltip: tooltip,
+      label: tooltip,
       canFocus: canFocus,
       builder: (context, hovered, focused) => Opacity(
         opacity: onTap == null ? 0.5 : 1,
