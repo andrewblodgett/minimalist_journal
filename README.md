@@ -178,9 +178,10 @@ next day." It uses Spearman's rank correlation, which asks only whether one tend
 rise with the other, not whether they follow a straight line. Good and bad days come in
 runs, so two unrelated trackers can look tied for weeks, and the usual formula for p,
 which takes each day as independent, is fooled by that. Here p comes from shuffling
-whole weeks of one tracker 2,000 times and counting how often chance does as well.
-Because many pairs are tried at once, the bar rises with their number (Holm's
-correction), and a pair needs at least 56 days. None of this says what causes what.
+whole weeks of one tracker thousands of times and counting how often chance does as
+well, stopping early for a pair that chance keeps matching. Because many pairs are
+tried at once, the bar rises with their number (Holm's correction), and so does the
+number of shuffles. A pair needs at least 56 days. None of this says what causes what.
 
 Zipf's exponent is fitted by maximum likelihood to how many words you use n times,
 following [Clauset, Shalizi and Newman](https://arxiv.org/abs/0706.1062), because a
