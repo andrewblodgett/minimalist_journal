@@ -4,7 +4,8 @@
 ///
 /// Writing never needs the passphrase: saving seals an entry to the journal's
 /// public key. Unlocking is needed to read entries (the sidebar, the Numbers
-/// page) and the tracker form.
+/// page) and to change the tracker form. Once it has been unlocked on this computer,
+/// the form is shown while locked too.
 library;
 
 import 'dart:async';
@@ -58,6 +59,7 @@ class Journal extends ChangeNotifier {
     vault = Vault.exists(root) ? Vault.open(root) : null;
     _settings = loadSettings(root);
     prompts = loadPrompts(root, bundledPrompts);
+    _loadForm();
   }
 
   final Places places;
@@ -92,7 +94,8 @@ class Journal extends ChangeNotifier {
   Settings? _previewed;
   late List<String> prompts;
 
-  /// The tracker form; empty while locked, since it is encrypted.
+  /// The tracker form; empty until the journal is first unlocked on this computer,
+  /// which then keeps the key that opens it.
   TrackerForm form = const TrackerForm();
 
   /// True when the form's file cannot be read. [form] is empty then, and saving
@@ -165,8 +168,7 @@ class Journal extends ChangeNotifier {
     unlocked = null;
     entries = const [];
     unreadable = const [];
-    form = const TrackerForm();
-    _formDamaged = false;
+    _loadForm();
     notifyListeners();
   }
 
@@ -203,6 +205,7 @@ class Journal extends ChangeNotifier {
   Future<void> _finishUnlock(UnlockedVault opened) async {
     opened.cachePath = '${places.cache}/unlock-${opened.fingerprint}.sealed';
     unlocked = opened;
+    _keepFormsKey(opened);
     _loadForm();
     await reload();
   }
@@ -241,11 +244,29 @@ class Journal extends ChangeNotifier {
     if (trashed.file.existsSync()) _tryToSave(trashed.file.deleteSync);
   }
 
-  void _loadForm() {
-    final opened = unlocked;
-    if (opened == null) return;
+  /// The key that opens the tracker form: the unlocked journal's, or the one this
+  /// computer kept when the journal was last unlocked.
+  List<int>? get _formsKey {
+    final opened = unlocked, vault = this.vault;
+    if (opened != null) return formsKeyFromSeed(opened.seed);
+    return vault == null ? null : recallFormsKey(places.formsKeyFile(vault.fingerprint));
+  }
+
+  void _keepFormsKey(UnlockedVault opened) {
+    final path = places.formsKeyFile(opened.fingerprint);
+    final key = formsKeyFromSeed(opened.seed);
+    if (sameBytes(recallFormsKey(path) ?? const [], key)) return;
     try {
-      form = loadForm(root, formsKeyFromSeed(opened.seed));
+      rememberFormsKey(path, key);
+    } on FileSystemException {
+      // Nothing you wrote is at stake: the form only stays hidden while locked.
+    }
+  }
+
+  void _loadForm() {
+    final key = _formsKey;
+    try {
+      form = key == null ? const TrackerForm() : loadForm(root, key);
       _formDamaged = false;
     } on crypto.DecryptionError {
       form = const TrackerForm();

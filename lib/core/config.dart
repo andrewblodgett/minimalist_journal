@@ -5,6 +5,7 @@
 ///
 ///     ~/.local/share/minimalist-journal/vault     the journal
 ///     ~/.local/share/minimalist-journal/fonts     your own fonts
+///     ~/.local/share/minimalist-journal/forms-key-…   opens the tracker form while locked
 ///     ~/.config/minimalist-journal/config.json    this file
 ///     ~/.cache/minimalist-journal/                the unlock cache
 library;
@@ -45,6 +46,10 @@ class Places {
 
   /// Drop .ttf or .otf files here to make them selectable in Settings.
   String get userFonts => '$data/fonts';
+
+  /// Where this computer keeps the forms key of the journal with [fingerprint]. Not
+  /// beside the configuration, which people share, nor in the journal, which syncs.
+  String formsKeyFile(String fingerprint) => '$data/forms-key-$fingerprint';
 }
 
 /// Per-device settings that are not part of the journal itself.

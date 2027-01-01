@@ -57,9 +57,7 @@ class _TrackersState extends State<TrackersSection> {
     if (journal.isLocked) {
       return SettingSection(
         SettingsSection.trackers.title,
-        children: const [
-          SettingNote('The tracker form is encrypted. Unlock the journal to change it.'),
-        ],
+        children: const [SettingNote('Unlock the journal to change your questions.')],
       );
     }
     final fields = journal.form.fields;
