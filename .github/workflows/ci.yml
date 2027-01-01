@@ -133,6 +133,14 @@ jobs:
           # An APK signed with a throwaway key could never be updated in place,
           # so only one signed with the journal's own key is released.
           if [ "$SIGNED" = "true" ]; then files="$files journal.apk"; fi
-          gh release delete latest --repo "$GITHUB_REPOSITORY" --yes --cleanup-tag || true
-          gh release create latest $files --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
-            --title "Latest build" --notes "Built from $GITHUB_SHA."
+          notes="Built from $GITHUB_SHA."
+          if gh release view latest --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            # Updated in place, so that someone installing meanwhile still finds it.
+            gh release upload latest $files --repo "$GITHUB_REPOSITORY" --clobber
+            gh api --method PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/latest" \
+              -f sha="$GITHUB_SHA" -F force=true
+            gh release edit latest --repo "$GITHUB_REPOSITORY" --notes "$notes"
+          else
+            gh release create latest $files --repo "$GITHUB_REPOSITORY" \
+              --target "$GITHUB_SHA" --title "Latest build" --notes "$notes"
+          fi

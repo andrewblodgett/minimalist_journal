@@ -35,12 +35,15 @@ There are three pages, Write, Numbers and Settings, under one bar that never
 changes, and their content sits in one column, as wide as Settings → Text →
 Column width makes it (35 to 120 characters), or drag the column's right edge on
 any page. The list of entries stays out of sight until the pointer
-reaches the window's left edge, when it slides out over the page; Ctrl+B pins it
-beside the text instead. While the journal is locked the passphrase field lives there,
+reaches the window's left edge, when it slides out over the page; Ctrl+B, or the
+button in the page's corner, pins it beside the text instead. While the journal is locked the passphrase field lives there,
 hidden the same way, and the bar says "locked": click that to bring out the field
 with the cursor in it. Text saves itself two seconds after you stop typing.
 An entry can be changed for a day after you start it; after that it is the record
-of its day and opens read-only, though you can still copy from it or delete it. Each entry is stamped
+of its day and opens read-only, though you can still copy from it or delete it. A
+deleted entry waits in Settings → Recently deleted for 30 days. If the disk is full or
+a save fails for some other reason, the bar says so, the text stays where it is, and
+the app keeps trying and will not close without asking. Each entry is stamped
 with the time and with where you wrote it; the stamp sits under the date, and
 clicking it lets you correct it.
 
@@ -160,16 +163,19 @@ status at the right of the bar says how it went, and clicking it syncs now. On a
 second computer, choose "Already keeping this journal on another computer?" the
 first time it opens.
 
-If the same entry was edited on two devices between syncs, both versions are kept,
-so nothing is ever silently lost.
+If the same entry was edited on two devices between syncs, both versions are kept.
+An entry deleted on one computer goes to Recently deleted on the others. When more
+than a few entries are missing from GitHub at once, sync stops and asks whether you
+deleted them: if you did not, it can send them again. The journal's own files (its key,
+settings and tracker questions) are never deleted because GitHub lost them.
 
 ## The phone
 
 ![The phone app: the date, a GPS stamp, a prompt, the text and the trackers](docs/screenshots/phone.png)
 
 The phone can only add entries. It holds the journal's public key and a token,
-never the key that decrypts, so a lost phone gives away nothing you have written:
-revoke its token on GitHub and it can no longer even add entries.
+never the key that decrypts, so a lost phone gives away nothing you have written.
+Its token can still write to the repository, though, so revoke it on GitHub soon.
 
 Install `journal.apk` from the [latest release](https://github.com/andrewblodgett/minimalist_journal/releases/tag/latest).
 Then, with sync working on your computer, choose Settings → Phone → "Show the
@@ -205,7 +211,7 @@ it lower. Your own `.ttf` and `.otf` files in
 ## Also in Settings
 
 A daily reminder (a notification at an hour you choose, unless you have already
-written that day), changing the passphrase, remembering it on this computer, and
+written that day), going back to deleted entries, changing the passphrase, remembering it on this computer, and
 exporting every entry as Markdown.
 
 ## How the encryption works
@@ -236,6 +242,8 @@ against a journal written by the earlier Python version.
 | ML-KEM turns out to be broken classically | Yes: the X25519 half still holds |
 | Someone guesses your passphrase from `vault.json` | Only as strong as the passphrase; Argon2id makes each guess costly |
 | A lost or stolen phone | It holds no key that reads entries; revoke its token |
+| Someone with a stolen token deletes or overwrites what is on GitHub | Mostly: your computers ask before following a large deletion and keep deleted entries for 30 days, and the repository's history keeps every earlier version. An entry they overwrite is replaced on your computers too, until you restore it from that history |
+| Someone who knew your passphrase before you changed it | No, if they can read the repository: its history keeps the key wrapped with the old passphrase |
 | Malware running as you on your computer | No: it could read the remembered key or your keystrokes |
 | Someone with the public key and repository access adds fake entries | No: encryption gives secrecy, not proof of who wrote an entry |
 | GitHub learning when and how much you write | No: commit times and entry counts are visible |
@@ -257,9 +265,11 @@ flutter analyze && dart format -l 100 lib test tool
 flutter run -d linux
 ```
 
-The code is in `lib`. `lib/core` is plain Dart with no Flutter in it (encryption,
-the vault, sync, the phone's outbox, search, stats), and the tests exercise it
-directly, including whole syncs against a fake GitHub served on localhost.
+The code is in `lib`. `lib/core` is everything but the interface (encryption, the
+vault, sync, the phone's outbox, search, stats). It uses no widgets, and the tests
+exercise it directly, including whole syncs against a fake GitHub served on localhost.
+Sync is in four parts: `sync_plan.dart` decides what should happen, `github.dart` talks
+to GitHub, `sync_state.dart` remembers the last sync, and `sync.dart` carries it out.
 `lib/platform` talks to the system (the window, GeoClue, the keyring, Android), and
 `lib/ui` is the interface, built on Flutter's widgets layer without Material. The
 look, the window and the common widgets are [cosmic_kit](packages/cosmic_kit)'s, a

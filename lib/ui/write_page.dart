@@ -2,15 +2,15 @@
 ///
 /// The sidebar hides until the pointer reaches the window's left edge, then
 /// slides out over the page and hides again when the pointer leaves it (the
-/// keyboard keeps it out while it is in it). Ctrl+B pins it beside the text
-/// instead. While the journal is locked it holds the passphrase field, and
+/// keyboard keeps it out while it is in it). Ctrl+B, or the button in the corner,
+/// pins it beside the text instead. While the journal is locked it holds the passphrase field, and
 /// hides all the same.
 ///
 /// The editor is a single column of text at your chosen width, centred on the
-/// window as far as the pinned sidebar allows (lib/ui/content_column.dart). Above it: the entry's date, its time
-/// and location stamp (click the stamp to correct it), and the day's prompt.
-/// Under it: your tracker form. A click anywhere else on the page puts the
-/// caret in the nearest place in the text. While you type, the sidebar and the
+/// window as far as the pinned sidebar allows (lib/ui/content_column.dart). Above
+/// it: the entry's date, its time and location stamp (click the stamp to correct
+/// it), and the day's prompt. Under it: your tracker form. A click anywhere else on
+/// the page puts the caret in the nearest place in the text. While you type, the sidebar and the
 /// footer fade (and the top bar, if Settings says so); moving the mouse
 /// anywhere in the window brings them back.
 library;

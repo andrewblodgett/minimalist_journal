@@ -21,11 +21,13 @@ curl -fsSL "https://github.com/$repo/releases/download/latest/journal-linux-x64.
   -o "$temp/journal.tar.gz"
 tar -xzf "$temp/journal.tar.gz" -C "$temp"
 
-# Swap the whole app at once, so a failed download never leaves half of one.
+# Copy the new app beside the old one, then swap them, so that neither a failed
+# download nor a full disk leaves half of one.
 mkdir -p "$(dirname "$app")"
-rm -rf "$app.old"
+rm -rf "$app.old" "$app.new"
+mv "$temp/journal" "$app.new"
 if [ -d "$app" ]; then mv "$app" "$app.old"; fi
-mv "$temp/journal" "$app"
+mv "$app.new" "$app"
 rm -rf "$app.old"
 
 # The launcher entry's name is also how the desktop's location service knows
