@@ -216,7 +216,8 @@ class _Tick extends CustomPainter {
   bool shouldRepaint(_Tick old) => old.color != color;
 }
 
-/// Each step of the scale as a small square; clicking the chosen one clears it.
+/// Each step of the scale as a small square; clicking the chosen one clears it. What the
+/// numbers mean goes beside them, or below when there is no room.
 class _ScaleRow extends StatelessWidget {
   const _ScaleRow({required this.field, required this.value, required this.onChanged});
 
@@ -227,7 +228,7 @@ class _ScaleRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final look = Look.of(context);
-    return Wrap(
+    final steps = Wrap(
       spacing: 4,
       runSpacing: 4,
       children: [
@@ -254,6 +255,16 @@ class _ScaleRow extends StatelessWidget {
               ),
             ),
           ),
+      ],
+    );
+    if (field.meaning.isEmpty) return steps;
+    return Wrap(
+      spacing: 12,
+      runSpacing: 4,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        steps,
+        Text(field.meaning, style: look.type.small),
       ],
     );
   }
