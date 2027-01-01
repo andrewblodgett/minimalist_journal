@@ -38,6 +38,7 @@ import 'crypto.dart' as crypto;
 import 'entry.dart';
 import 'files.dart';
 import 'forms.dart';
+import 'github.dart';
 import 'prompts.dart';
 import 'settings.dart';
 import 'sync.dart';

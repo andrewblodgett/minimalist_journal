@@ -8,8 +8,8 @@ import 'dart:io';
 import 'package:cosmic_kit/cosmic_kit.dart';
 import 'package:flutter/widgets.dart';
 
+import '../core/github.dart';
 import '../core/legacy.dart';
-import '../core/sync.dart';
 import 'app_state.dart';
 import 'typography.dart';
 

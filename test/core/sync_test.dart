@@ -8,7 +8,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:journal/core/crypto.dart' as crypto;
 import 'package:journal/core/entry.dart';
 import 'package:journal/core/files.dart';
+import 'package:journal/core/github.dart';
 import 'package:journal/core/sync.dart';
+import 'package:journal/core/sync_plan.dart';
+import 'package:journal/core/sync_state.dart';
+import 'package:journal/core/tar.dart';
 import 'package:journal/core/vault.dart';
 
 import 'fake_github.dart';

@@ -12,6 +12,7 @@ import 'package:journal/core/capture.dart';
 import 'package:journal/core/crypto.dart' as crypto;
 import 'package:journal/core/entry.dart';
 import 'package:journal/core/forms.dart';
+import 'package:journal/core/github.dart';
 import 'package:journal/core/settings.dart';
 import 'package:journal/core/sync.dart';
 import 'package:journal/core/vault.dart';

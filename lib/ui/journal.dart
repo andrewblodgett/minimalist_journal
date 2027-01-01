@@ -17,6 +17,7 @@ import '../core/dates.dart';
 import '../core/entry.dart';
 import '../core/forms.dart';
 import '../core/geo.dart';
+import '../core/github.dart';
 import '../core/moment.dart';
 import '../core/prompts.dart';
 import '../core/settings.dart';

@@ -17,7 +17,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:journal/core/fonts.dart';
-import 'package:journal/core/sync.dart' show readTarGz;
+import 'package:journal/core/tar.dart' show readTarGz;
 
 const registry = 'https://registry.npmjs.org';
 const output = 'assets/fonts';

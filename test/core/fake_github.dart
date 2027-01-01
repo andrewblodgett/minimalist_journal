@@ -14,7 +14,7 @@ import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 import 'package:journal/core/files.dart';
-import 'package:journal/core/sync.dart';
+import 'package:journal/core/github.dart';
 
 class FakeGitHub {
   FakeGitHub._(this._api, this._downloads);
