@@ -54,7 +54,7 @@ class AppWindow extends ChangeNotifier {
 
   /// Called when the window is closed from outside the app (the desktop's
   /// close button or shortcut). It should save, then call [close]; the window
-  /// closes by itself after a few seconds regardless.
+  /// closes by itself after a few seconds regardless, unless [stayOpen] is called.
   Future<void> Function()? onCloseRequested;
 
   WindowState get state => _state;
@@ -79,6 +79,9 @@ class AppWindow extends ChangeNotifier {
   Future<void> toggleMaximize() => _call('toggleMaximize');
   Future<void> toggleFullscreen() => _call('toggleFullscreen');
   Future<void> close() => _call('close');
+
+  /// Turns down a request to close, for an app that has to ask something first.
+  Future<void> stayOpen() => _call('stayOpen');
 
   /// Opens [uri] in the desktop's app for it (the browser, for a web page) and
   /// brings that app forward. Answers false where the runner could not: then

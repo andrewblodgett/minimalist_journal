@@ -13,6 +13,7 @@
 //   setBlur(bool) -> bool          blur the background; answers whether it is on
 //   state -> map                   the current state (also sent on every change)
 //   close                          really close (the app has saved)
+//   stayOpen                       do not close after all (the app asks first)
 //
 // C to Dart:
 //   state(map)                     {maximized, fullscreen, cornerRadius,

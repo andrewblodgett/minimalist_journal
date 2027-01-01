@@ -247,6 +247,8 @@ static FlMethodResponse* handle(WindowChannel* self, const gchar* method, FlValu
     return FL_METHOD_RESPONSE(fl_method_success_response_new(state_value(self)));
   } else if (strcmp(method, "close") == 0) {
     g_idle_add(close_now, self);
+  } else if (strcmp(method, "stayOpen") == 0) {
+    g_clear_handle_id(&self->close_timeout, g_source_remove);
   } else {
     return FL_METHOD_RESPONSE(fl_method_not_implemented_response_new());
   }
