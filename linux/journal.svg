@@ -1,0 +1,8 @@
+<!-- The app's icon: the sun going down over lines of writing. tool/build_icons.sh
+     makes the PNGs from it. The phone's adaptive icon draws the same shapes in
+     android/app/src/main/res/drawable/ic_launcher_foreground.xml. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="116" fill="#F4F1EA"/>
+  <path d="M152 238A104 104 0 0 1 360 238Z" fill="#C4573A"/>
+  <path d="M104 272H408M104 324H408M104 376H286" stroke="#1F1E1C" stroke-width="24" stroke-linecap="round"/>
+</svg>
