@@ -161,7 +161,8 @@ entry: a checkbox, a scale, a number with a unit, a short answer, or a choice.
 Renaming a question keeps its history, and archiving one hides it from new entries
 without touching old ones. A scale can say what its numbers mean ("1 = awful, 3 = an
 ordinary day, 5 = great"), which is shown beside it in every entry so that a 3 stays a
-3 over the months. The phone shows them too.
+3 over the months. The phone shows your questions too, and so does a locked journal, once
+it has been unlocked on that computer.
 
 ## Numbers
 
@@ -285,17 +286,19 @@ cannot be swapped or altered undetected.
 The private key is a 32-byte seed, stored in `vault.json` encrypted under a key
 derived from your passphrase with Argon2id (64 MiB of memory, 3 passes), which
 makes each guess at your passphrase slow and expensive. The tracker questions are
-encrypted with a separate key derived from the seed, which the phone also holds, so
-the phone can show them but still not read an entry. The X-Wing code is tested
-against vectors from an independent implementation (@noble/post-quantum), and
-against a journal written by the earlier Python version.
+encrypted with a separate key derived from the seed. The phone holds that key, and so
+does each computer you have unlocked the journal on, so they can show the questions but
+still not read an entry. The X-Wing code is tested against vectors from an independent
+implementation (@noble/post-quantum), and against a journal written by the earlier
+Python version.
 
 | Threat | Protected? |
 |---|---|
 | Someone copies the encrypted files and waits for a quantum computer | Yes: ML-KEM-768 and 256-bit symmetric keys |
 | ML-KEM turns out to be broken classically | Yes: the X25519 half still holds |
 | Someone guesses your passphrase from `vault.json` | Only as strong as the passphrase; Argon2id makes each guess costly |
-| A lost or stolen phone | It holds no key that reads entries; revoke its token |
+| A lost or stolen phone | It holds no key that reads entries, only your tracker questions; revoke its token |
+| Someone reads the files on your computer while the journal is locked | They can read your tracker questions, but no answers or entries |
 | Someone with a stolen token deletes or overwrites what is on GitHub | Mostly: your computers ask before following a large deletion and keep deleted entries for 30 days, and the repository's history keeps every earlier version. An entry they overwrite is replaced on your computers too, until you restore it from that history |
 | Someone who knew your passphrase before you changed it | No, if they can read the repository: its history keeps the key wrapped with the old passphrase |
 | Someone sits down at your unlocked computer | Only once the journal has locked, which it does by itself if you ask it to. If this computer remembers the passphrase, reopening the journal unlocks it |

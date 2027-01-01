@@ -8,7 +8,9 @@
 /// field labels can be private ("took meds"). So the form is encrypted with its
 /// own key, derived from the journal's seed, and the pairing file gives that key
 /// (and only that key) to the phone. A lost phone reveals your labels, never an
-/// entry. The file is `forms.sealed`, and it syncs like the rest of the journal.
+/// entry. A computer keeps the key too, so that it can show the form while the
+/// journal is locked. The file is `forms.sealed`, and it syncs like the rest of the
+/// journal.
 library;
 
 import 'dart:convert';
@@ -171,6 +173,22 @@ const formsKeySize = 32;
 /// The key that opens `forms.sealed`, derived from the journal's seed
 /// ([formsKeySize] bytes).
 List<int> formsKeyFromSeed(List<int> seed) => crypto.hkdfSha256(seed, _formsKeyInfo);
+
+/// The forms key kept in the file [path], or null when there is none to use.
+List<int>? recallFormsKey(String path) {
+  try {
+    final key = crypto.b64decode(File(path).readAsStringSync());
+    return key.length == formsKeySize ? key : null;
+  } on FileSystemException {
+    return null;
+  } on FormatException {
+    return null;
+  }
+}
+
+/// Keep [key] in the file [path], for you alone to read.
+void rememberFormsKey(String path, List<int> key) =>
+    writeAtomic(path, utf8.encode(crypto.b64encode(key)), private: true);
 
 List<int> sealForm(List<int> key, TrackerForm form) {
   final nonce = crypto.randomBytes(crypto.nonceSize);

@@ -225,6 +225,43 @@ void main() {
       expect(file.readAsStringSync(), isNot(saved));
     });
 
+    testWidgets('is shown while locked, once unlocked on this computer', (tester) async {
+      final app = await showApp(tester, form: const TrackerForm([mood]));
+      final shown = find.text('Mood');
+      expect(shown, findsNothing, reason: 'this computer has no key to it yet');
+
+      await unlock(tester, app);
+      app.lock();
+      await tester.pump();
+      expect(app.journal.isLocked, isTrue);
+      expect(shown, findsOneWidget);
+
+      // Started again, and never unlocked.
+      final again = Journal(places: app.journal.places, bundledPrompts: '', environment: const {});
+      addTearDown(again.dispose);
+      expect(again.isLocked, isTrue);
+      expect(again.form.fields.single.label, 'Mood');
+
+      // An answer given while locked is sealed with the entry.
+      app.editor.controller.text = 'Written while locked.';
+      app.editor.setTracker('mood', 4);
+      expect(app.saveEverything(), isTrue);
+      await unlock(tester, app);
+      final written = app.journal.entries.firstWhere((e) => e.body == 'Written while locked.');
+      expect(written.trackers, {'mood': 4});
+    });
+
+    testWidgets('has its key kept for you alone, outside what syncs', (tester) async {
+      final app = await showApp(tester, form: const TrackerForm([mood]));
+      await unlock(tester, app);
+      final path = app.journal.places.formsKeyFile(app.journal.vault!.fingerprint);
+      expect(File(path).statSync().modeString(), 'rw-------');
+      expect(path, isNot(startsWith('${app.journal.root}/')));
+      expect(recallFormsKey(path), formsKeyFromSeed(app.journal.unlocked!.seed));
+      File(path).writeAsStringSync('not a key');
+      expect(recallFormsKey(path), isNull);
+    });
+
     testWidgets('that is damaged is kept beside a new one', (tester) async {
       final app = await showApp(tester);
       File('${app.journal.root}/$formsFile').writeAsStringSync('{"damaged": true}');
