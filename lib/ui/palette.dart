@@ -587,6 +587,7 @@ class _Question extends StatelessWidget {
     required this.lose,
     required this.onKeep,
     required this.onLose,
+    this.urgesKeeping = false,
   });
 
   final AppState app;
@@ -596,6 +597,9 @@ class _Question extends StatelessWidget {
   final String lose;
   final VoidCallback onKeep;
   final VoidCallback onLose;
+
+  /// Whether the answer to stand out is [keep] rather than [lose].
+  final bool urgesKeeping;
 
   @override
   Widget build(BuildContext context) {
@@ -628,8 +632,16 @@ class _Question extends StatelessWidget {
                   spacing: 8,
                   runSpacing: 8,
                   children: [
-                    Button(keep, onTap: onKeep),
-                    Button(lose, kind: ButtonKind.primary, onTap: onLose),
+                    Button(
+                      keep,
+                      kind: urgesKeeping ? ButtonKind.primary : ButtonKind.normal,
+                      onTap: onKeep,
+                    ),
+                    Button(
+                      lose,
+                      kind: urgesKeeping ? ButtonKind.normal : ButtonKind.primary,
+                      onTap: onLose,
+                    ),
                   ],
                 ),
               ),
@@ -687,5 +699,6 @@ class UnsavedWarning extends StatelessWidget {
       app.quit();
     },
     onLose: app.quitWithoutSaving,
+    urgesKeeping: true,
   );
 }
